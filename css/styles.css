@@ -2090,3 +2090,439 @@ a {
   0% { transform: scale(0.4) rotate(-8deg); opacity: 0; }
   100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
+
+
+/* ==========================================================================
+   弱點池 A4 單字表（2×8）預覽 Modal 與 @media print 精準單頁排版
+   ========================================================================== */
+
+.print-sheet-root {
+  display: none;
+}
+
+.modal-sheet.modal-print {
+  max-width: 760px;
+  max-height: 94dvh;
+}
+
+.print-toolbar {
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.print-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.print-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-strong);
+}
+
+.print-toggle-chip.active {
+  background: var(--med);
+  color: #FFFFFF;
+  border-color: var(--med);
+}
+
+.print-fill-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.print-fill-row input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--med);
+  margin: 0;
+}
+
+.print-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
+.print-preview-wrap {
+  padding: 12px;
+  background: #DCE3EA;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* A4 紙張共用樣式（螢幕預覽） */
+.a4-sheet {
+  background: #FFFFFF;
+  color: #17212B;
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.a4-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1.5px solid #CBD5E1;
+}
+
+.a4-header-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a4-header-date {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748B;
+  font-variant-numeric: tabular-nums;
+}
+
+.a4-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.a4-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 7px 7px;
+  min-height: 76px;
+  border: 1px dashed #94A3B8;
+  border-radius: 6px;
+  background: #FFFFFF;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.a4-card.medical {
+  background: #F2FBF9;
+}
+
+.a4-card.empty {
+  background: #FAFBFD;
+  justify-content: center;
+  color: #CBD5E1;
+  font-size: 10px;
+}
+
+.a4-card-meta {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.a4-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.a4-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid #94A3B8;
+  background: transparent;
+}
+
+.a4-dot.filled {
+  background: #15803D;
+  border-color: #15803D;
+}
+
+.a4-track-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  line-height: 1.1;
+}
+
+.a4-track-tag.life {
+  background: #ECF3F9;
+  color: #245580;
+}
+
+.a4-track-tag.medical {
+  background: #E5F6F4;
+  color: #0F766E;
+}
+
+.a4-icon {
+  flex-shrink: 0;
+  font-size: 22px;
+  line-height: 1;
+  width: 28px;
+  text-align: center;
+}
+
+.a4-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.a4-kana-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.a4-kana {
+  font-family: var(--font-jp);
+  font-size: 13px;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a4-kanji {
+  font-family: var(--font-jp);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #64748B;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.a4-meaning {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1E293B;
+  line-height: 1.25;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a4-note {
+  font-size: 9px;
+  color: #64748B;
+  line-height: 1.25;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 省墨黑白樣式 */
+.a4-sheet.mono .a4-card,
+.a4-sheet.mono .a4-card.medical,
+.a4-sheet.mono .a4-card.empty {
+  background: #FFFFFF !important;
+  border-color: #475569 !important;
+}
+
+.a4-sheet.mono .a4-track-tag.life,
+.a4-sheet.mono .a4-track-tag.medical {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  border: 1px solid #475569 !important;
+}
+
+.a4-sheet.mono .a4-dot {
+  border-color: #111827 !important;
+}
+
+.a4-sheet.mono .a4-dot.filled {
+  background: #111827 !important;
+  border-color: #111827 !important;
+}
+
+.a4-sheet.mono .a4-header {
+  border-bottom-color: #111827 !important;
+}
+
+.a4-sheet.mono .a4-kana,
+.a4-sheet.mono .a4-meaning {
+  color: #000000 !important;
+}
+
+.a4-sheet.mono .a4-kanji,
+.a4-sheet.mono .a4-note,
+.a4-sheet.mono .a4-header-date {
+  color: #374151 !important;
+}
+
+/* ==================== @media print 精準單頁 A4 輸出 ==================== */
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body {
+    width: 190mm !important;
+    height: 274mm !important;
+    max-height: 274mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    overflow: hidden !important;
+  }
+
+  #app,
+  #modal-root,
+  #toast,
+  .no-print {
+    display: none !important;
+  }
+
+  #print-sheet-root {
+    display: block !important;
+    width: 190mm !important;
+    height: 274mm !important;
+    max-height: 274mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  #print-sheet-root .a4-sheet {
+    width: 190mm !important;
+    height: 274mm !important;
+    max-height: 274mm !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  #print-sheet-root .a4-header {
+    height: 8mm !important;
+    flex-shrink: 0 !important;
+    padding: 0 0 1.5mm !important;
+    margin: 0 0 2mm !important;
+    align-items: center !important;
+  }
+
+  #print-sheet-root .a4-header-title {
+    font-size: 11pt !important;
+  }
+
+  #print-sheet-root .a4-header-date {
+    font-size: 8.5pt !important;
+  }
+
+  #print-sheet-root .a4-grid {
+    flex: 1 !important;
+    height: 264mm !important;
+    max-height: 264mm !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(8, minmax(0, 1fr)) !important;
+    gap: 3mm !important;
+  }
+
+  #print-sheet-root .a4-card {
+    min-height: 0 !important;
+    height: 100% !important;
+    padding: 2mm 2.5mm !important;
+    gap: 2.5mm !important;
+    border: 1px dashed #94A3B8 !important;
+    border-radius: 2mm !important;
+    overflow: hidden !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  #print-sheet-root .a4-card-meta {
+    top: 1.5mm !important;
+    right: 2mm !important;
+    gap: 1.5mm !important;
+  }
+
+  #print-sheet-root .a4-dot {
+    width: 1.8mm !important;
+    height: 1.8mm !important;
+  }
+
+  #print-sheet-root .a4-track-tag {
+    font-size: 6.5pt !important;
+    padding: 0.4mm 1.2mm !important;
+  }
+
+  #print-sheet-root .a4-icon {
+    font-size: 26pt !important;
+    width: 11.5mm !important;
+  }
+
+  #print-sheet-root .a4-body {
+    padding-top: 2.2mm !important;
+  }
+
+  #print-sheet-root .a4-kana {
+    font-size: 13pt !important;
+    line-height: 1.15 !important;
+  }
+
+  #print-sheet-root .a4-kanji {
+    font-size: 8.5pt !important;
+  }
+
+  #print-sheet-root .a4-meaning {
+    font-size: 9.5pt !important;
+    line-height: 1.2 !important;
+    margin-top: 0.8mm !important;
+  }
+
+  #print-sheet-root .a4-note {
+    font-size: 7.5pt !important;
+    line-height: 1.2 !important;
+    margin-top: 0.6mm !important;
+  }
+}

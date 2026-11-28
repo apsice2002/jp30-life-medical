@@ -40,6 +40,7 @@ import {
   renderAdventurerSVG,
 } from './adventurer.js';
 import { buildAudioQuizQuestions } from './quiz.js';
+import { getVocabIcon } from './iconMapper.js';
 
 const appState = {
   user: loadState(),
@@ -65,9 +66,10 @@ const appState = {
   sessionPlayedMed: new Set(),
 
   // Modal 狀態
-  activeModal: null, // null | 'bag' | 'quiz' | 'chest'
+  activeModal: null, // null | 'bag' | 'quiz' | 'chest' | 'print'
   quiz: null, // { mode: 'daily'|'weak', questions, index, score, combo, maxCombo, answered, selectedIdx, masteredWords, timerId, timeLeft }
   chestReward: null, // { reward, opened }
+  printModal: null, // { showKanji, showMeaning, mono, autoFill, fillerWords }
 };
 
 // DOM References
@@ -87,6 +89,7 @@ const elMain = document.getElementById('main-content');
 const elBottomNav = document.getElementById('bottom-nav');
 const elNavWeakBadge = document.getElementById('nav-weak-badge');
 const elModalRoot = document.getElementById('modal-root');
+const elPrintSheetRoot = document.getElementById('print-sheet-root');
 const elToast = document.getElementById('toast');
 const elImportFileInput = document.getElementById('import-file-input');
 
@@ -1040,6 +1043,7 @@ async function renderWeakTab() {
       </div>
       <div class="toolbar-row" style="flex-direction:column;align-items:stretch;">
         <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點清剿挑戰（答對 3 次自動消滅紅燈）</button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞）</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
         <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
       </div>
@@ -1232,6 +1236,7 @@ function closeModal() {
   appState.activeModal = null;
   appState.quiz = null;
   appState.chestReward = null;
+  appState.printModal = null;
   elModalRoot.classList.add('hidden');
   elModalRoot.innerHTML = '';
 }
@@ -1690,6 +1695,194 @@ function renderChestModal() {
   `;
 }
 
+/* ---------- 🖨️ 弱點池 A4 單字表（2×8）預覽與列印 Modal ---------- */
+
+function getSortedWeakVocabForPrint() {
+  const allVocab = getAllLoadedVocab();
+  const byId = new Map(allVocab.map((v) => [v.id, v]));
+
+  // weakVocabIds 採 unshift 紀錄，index 越小代表越近期加入
+  const weakItems = appState.user.weakVocabIds
+    .map((id, weakIdx) => {
+      const v = byId.get(id);
+      if (!v) return null;
+      const hits = appState.user.weakProgress[id] || 0;
+      return { ...v, _hits: hits, _weakIdx: weakIdx, _isWeak: true };
+    })
+    .filter(Boolean);
+
+  weakItems.sort((a, b) => {
+    if (a._hits !== b._hits) return a._hits - b._hits; // 0 綠點 > 1 綠點 > 2 綠點
+    const medA = a.track === 'medical' ? 0 : 1;
+    const medB = b.track === 'medical' ? 0 : 1;
+    if (medA !== medB) return medA - medB; // 醫療詞優先
+    return a._weakIdx - b._weakIdx; // 最近加入優先
+  });
+
+  return weakItems.slice(0, 16);
+}
+
+function pickRandomFillerVocab(excludeIds, neededCount) {
+  if (neededCount <= 0) return [];
+  const studiedDays = new Set([...appState.user.completedDays, appState.user.currentDay]);
+  const allLoaded = getAllLoadedVocab();
+
+  let pool = allLoaded.filter((v) => studiedDays.has(v.day) && !excludeIds.has(v.id));
+  if (pool.length < neededCount) {
+    pool = allLoaded.filter((v) => !excludeIds.has(v.id));
+  }
+
+  // Fisher-Yates 洗牌
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  return shuffled.slice(0, neededCount).map((v) => ({
+    ...v,
+    _hits: 0,
+    _isWeak: false,
+  }));
+}
+
+function buildA4SheetHtml(items, opts) {
+  const now = new Date();
+  const dateLabel = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+
+  const slots = [];
+  for (let i = 0; i < 16; i++) {
+    const v = items[i] || null;
+    if (!v) {
+      slots.push('<div class="a4-card empty"><span>（空白筆記格）</span></div>');
+      continue;
+    }
+
+    const icon = getVocabIcon(v);
+    const isMed = v.track === 'medical';
+    const hits = v._hits || 0;
+    const kanjiHtml =
+      opts.showKanji && v.kanji && v.kanji !== v.kana
+        ? `<span class="a4-kanji">（${escapeHtml(v.kanji)}）</span>`
+        : '';
+
+    const dotsHtml = `
+      <span class="a4-dots" aria-label="進度 ${hits}/3">
+        <span class="a4-dot ${hits >= 1 ? 'filled' : ''}"></span>
+        <span class="a4-dot ${hits >= 2 ? 'filled' : ''}"></span>
+        <span class="a4-dot ${hits >= 3 ? 'filled' : ''}"></span>
+      </span>
+    `;
+
+    slots.push(`
+      <div class="a4-card ${isMed ? 'medical' : 'life'}">
+        <div class="a4-card-meta">
+          ${dotsHtml}
+          <span class="a4-track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
+        </div>
+        <div class="a4-icon" aria-hidden="true">${icon}</div>
+        <div class="a4-body">
+          <div class="a4-kana-line">
+            <span class="a4-kana">${escapeHtml(v.kana)}</span>
+            ${kanjiHtml}
+          </div>
+          ${opts.showMeaning ? `<div class="a4-meaning">${escapeHtml(v.meaning)}</div>` : ''}
+          <div class="a4-note">${escapeHtml(v.note)}</div>
+        </div>
+      </div>
+    `);
+  }
+
+  return `
+    <div class="a4-sheet ${opts.mono ? 'mono' : ''}">
+      <div class="a4-header">
+        <div class="a4-header-title">弱點急救單字表（優先綠點最少 16 詞）</div>
+        <div class="a4-header-date">${dateLabel}</div>
+      </div>
+      <div class="a4-grid">
+        ${slots.join('')}
+      </div>
+    </div>
+  `;
+}
+
+async function openPrintWeakModal() {
+  await loadAllAvailableDays();
+  const baseWeak = getSortedWeakVocabForPrint();
+  const excludeIds = new Set(baseWeak.map((v) => v.id));
+  const fillerWords = pickRandomFillerVocab(excludeIds, Math.max(0, 16 - baseWeak.length));
+
+  appState.activeModal = 'print';
+  appState.printModal = {
+    showKanji: appState.user.settings.showKanji,
+    showMeaning: true,
+    mono: false,
+    autoFill: false,
+    baseWeak,
+    fillerWords,
+  };
+
+  renderPrintWeakModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderPrintWeakModal() {
+  const pm = appState.printModal;
+  if (!pm) return;
+
+  const displayItems = pm.autoFill
+    ? [...pm.baseWeak, ...pm.fillerWords].slice(0, 16)
+    : pm.baseWeak.slice(0, 16);
+
+  const sheetHtml = buildA4SheetHtml(displayItems, pm);
+
+  // 同步寫入專用列印容器（@media print 時獨佔單頁 A4 輸出，確保 100% 不換頁）
+  if (elPrintSheetRoot) {
+    elPrintSheetRoot.innerHTML = sheetHtml;
+  }
+
+  const needsFillOption = pm.baseWeak.length < 16;
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet modal-print">
+      <div class="modal-header no-print">
+        <h2 class="modal-title">🖨️ A4 弱點單字表預覽（${displayItems.length}/16 詞）</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="print-toolbar no-print">
+        <div class="print-toggles">
+          <button type="button" class="print-toggle-chip ${pm.showKanji ? 'active' : ''}" data-modal-action="print-toggle-kanji">
+            ${pm.showKanji ? '✓' : '○'} 顯示漢字
+          </button>
+          <button type="button" class="print-toggle-chip ${pm.showMeaning ? 'active' : ''}" data-modal-action="print-toggle-meaning">
+            ${pm.showMeaning ? '✓' : '○'} 顯示中文意思
+          </button>
+          <button type="button" class="print-toggle-chip ${pm.mono ? 'active' : ''}" data-modal-action="print-toggle-mono">
+            ${pm.mono ? '✓' : '○'} 省墨黑白樣式
+          </button>
+        </div>
+        ${
+          needsFillOption
+            ? `
+          <label class="print-fill-row">
+            <input type="checkbox" id="print-autofill-checkbox" data-modal-action="print-toggle-fill" ${pm.autoFill ? 'checked' : ''} />
+            <span>不足 16 詞（目前 ${pm.baseWeak.length} 詞），自動從近期已學天數隨機補滿</span>
+          </label>
+        `
+            : ''
+        }
+        <div class="print-actions-row">
+          <button type="button" class="btn btn-primary" style="flex:1;" data-modal-action="print-now">🖨️ 立即列印 / 存成 PDF</button>
+          <button type="button" class="btn btn-secondary" data-modal-action="close">關閉</button>
+        </div>
+      </div>
+      <div class="print-preview-wrap">
+        ${sheetHtml}
+      </div>
+    </div>
+  `;
+}
+
 /* ==========================================================================
    事件綁定
    ========================================================================== */
@@ -1804,6 +1997,35 @@ elModalRoot.addEventListener('click', async (e) => {
     closeModal();
     await renderCurrentTab();
     showToast('已換上神秘裝備 ✨');
+    return;
+  }
+
+  if (act === 'print-toggle-kanji' && appState.printModal) {
+    appState.printModal.showKanji = !appState.printModal.showKanji;
+    renderPrintWeakModal();
+    return;
+  }
+
+  if (act === 'print-toggle-meaning' && appState.printModal) {
+    appState.printModal.showMeaning = !appState.printModal.showMeaning;
+    renderPrintWeakModal();
+    return;
+  }
+
+  if (act === 'print-toggle-mono' && appState.printModal) {
+    appState.printModal.mono = !appState.printModal.mono;
+    renderPrintWeakModal();
+    return;
+  }
+
+  if (act === 'print-toggle-fill' && appState.printModal) {
+    appState.printModal.autoFill = Boolean(el.checked);
+    renderPrintWeakModal();
+    return;
+  }
+
+  if (act === 'print-now' && appState.printModal) {
+    window.print();
   }
 });
 
@@ -1892,6 +2114,11 @@ elMain.addEventListener('click', async (e) => {
       return;
     }
     startQuizModal('weak', weakList, getAllLoadedVocab());
+    return;
+  }
+
+  if (action === 'open-print-weak') {
+    await openPrintWeakModal();
     return;
   }
 
