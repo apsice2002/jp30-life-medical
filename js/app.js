@@ -1,5 +1,6 @@
 /**
  * 30 天日語「生活溝通＋醫療問診聽力」主程式
+ * 含 Phase 2.5：AI 3 段語速鎖定、RPG 冒險者紙娃娃與單字裝備、每日 4 格微任務、聽音快篩與弱點 3 連勝清剿
  */
 
 import {
@@ -8,6 +9,7 @@ import {
   exportStateJSON,
   parseImportedJSON,
   resetState,
+  recordDailyActivity,
 } from './storage.js';
 import {
   SYSTEM_DEFAULT_VOICE_URI,
@@ -21,11 +23,23 @@ import {
   isSequenceActive,
 } from './speech.js';
 import {
+  AI_SPEED_PRESETS,
   buildListeningQuizPrompt,
   buildRoleplayPrompt,
   buildWeakPoolPrompt,
   copyToClipboard,
 } from './promptBuilder.js';
+import {
+  EQUIPMENT_SLOTS,
+  EQUIPMENT_CATALOG,
+  getLevelInfo,
+  getActiveTitle,
+  isItemUnlocked,
+  rollMysteryChest,
+  pickAdventurerLine,
+  renderAdventurerSVG,
+} from './adventurer.js';
+import { buildAudioQuizQuestions } from './quiz.js';
 
 const appState = {
   user: loadState(),
@@ -40,6 +54,20 @@ const appState = {
   playingVocabId: null,
   availableVoices: [],
   toastTimer: null,
+
+  // Phase 2.5 互動狀態（非持久化）
+  advMood: 'normal',
+  advBubble: null, // { kana, zh, flipped }
+  advTapTimestamps: [],
+  advBounceTimer: null,
+  bagActiveSlot: 'head',
+  sessionPlayedLife: new Set(),
+  sessionPlayedMed: new Set(),
+
+  // Modal 狀態
+  activeModal: null, // null | 'bag' | 'quiz' | 'chest'
+  quiz: null, // { mode: 'daily'|'weak', questions, index, score, combo, maxCombo, answered, selectedIdx, masteredWords, timerId, timeLeft }
+  chestReward: null, // { reward, opened }
 };
 
 // DOM References
@@ -58,6 +86,7 @@ const elBtnStopBanner = document.getElementById('btn-stop-banner');
 const elMain = document.getElementById('main-content');
 const elBottomNav = document.getElementById('bottom-nav');
 const elNavWeakBadge = document.getElementById('nav-weak-badge');
+const elModalRoot = document.getElementById('modal-root');
 const elToast = document.getElementById('toast');
 const elImportFileInput = document.getElementById('import-file-input');
 
@@ -159,14 +188,24 @@ function isWeakPattern(id) {
   return appState.user.weakPatternIds.includes(id);
 }
 
+function addWeakVocabAuto(id) {
+  if (!appState.user.weakVocabIds.includes(id)) {
+    appState.user.weakVocabIds.unshift(id);
+    appState.user.weakProgress[id] = 0;
+    persistUser();
+  }
+}
+
 function toggleWeakVocab(id) {
   const list = appState.user.weakVocabIds;
   const idx = list.indexOf(id);
   if (idx >= 0) {
     list.splice(idx, 1);
+    delete appState.user.weakProgress[id];
     showToast('已移出弱點池');
   } else {
-    list.unshift(id); // 最新標記排在最前面
+    list.unshift(id);
+    appState.user.weakProgress[id] = 0;
     showToast('已加入紅燈弱點池 🚩');
   }
   persistUser();
@@ -185,6 +224,72 @@ function toggleWeakPattern(id) {
   persistUser();
 }
 
+/* ==========================================================================
+   XP、連勝、護盾與每日 4 格微任務管理
+   ========================================================================== */
+
+function getDayTasks(dayNum) {
+  const key = String(dayNum);
+  if (!appState.user.dailyTasks[key]) {
+    appState.user.dailyTasks[key] = {
+      lifeVocab: false,
+      medVocab: false,
+      quizPassed: false,
+      aiCopied: false,
+    };
+  }
+  return appState.user.dailyTasks[key];
+}
+
+function countCompletedDayTasks(dayNum) {
+  const t = getDayTasks(dayNum);
+  return [t.lifeVocab, t.medVocab, t.quizPassed, t.aiCopied].filter(Boolean).length;
+}
+
+function touchActivityAndNotify() {
+  const { shieldUsed, shieldEarned } = recordDailyActivity(appState.user);
+  if (shieldUsed) {
+    showToast('🛡️ 休診護盾自動發動！已保住你的連勝紀錄！', 3800);
+  } else if (shieldEarned) {
+    showToast('🛡️ 連勝達標！獲得 1 張「休診護盾」！', 3600);
+  }
+}
+
+function completeMicroTask(dayNum, taskKey, silent = false) {
+  const tasks = getDayTasks(dayNum);
+  if (tasks[taskKey]) return false;
+
+  const prevLevel = getLevelInfo(appState.user.xp).level;
+  tasks[taskKey] = true;
+  appState.user.xp += 25;
+  touchActivityAndNotify();
+
+  const doneCount = countCompletedDayTasks(dayNum);
+  let chestDrop = null;
+
+  if (doneCount === 4) {
+    if (!appState.user.completedDays.includes(dayNum)) {
+      appState.user.completedDays.push(dayNum);
+    }
+    chestDrop = rollMysteryChest(appState.user, 'daily');
+  }
+
+  persistUser();
+
+  const newLevel = getLevelInfo(appState.user.xp).level;
+  if (doneCount === 4) {
+    showToast(`🎉 今日 4 格微任務全達成（+100 XP）！Day ${dayNum} 自動打卡完成！`, 4000);
+    if (chestDrop && !appState.activeModal) {
+      setTimeout(() => openChestModal(chestDrop), 500);
+    }
+  } else if (newLevel > prevLevel) {
+    showToast(`⬆️ 恭喜升級至 Lv.${newLevel}！（+25 XP）`, 3400);
+  } else if (!silent) {
+    showToast(`⚡ 微任務達成！獲得 +25 XP（${doneCount}/4）`, 2600);
+  }
+  return true;
+}
+
 function toggleDayCheckin(dayNum) {
   const list = appState.user.completedDays;
   const idx = list.indexOf(dayNum);
@@ -193,10 +298,15 @@ function toggleDayCheckin(dayNum) {
     showToast(`已取消 Day ${dayNum} 打卡`);
   } else {
     list.push(dayNum);
+    touchActivityAndNotify();
     showToast(`🎉 Day ${dayNum} 學習打卡完成！`);
   }
   persistUser();
 }
+
+/* ==========================================================================
+   語音控制
+   ========================================================================== */
 
 function stopBlindPlayback() {
   stopSpeech();
@@ -228,7 +338,7 @@ function updateBlindPlayButtons() {
   });
 }
 
-async function handleSpeakSingle(text, triggerBtn) {
+async function handleSpeakSingle(text, triggerBtn, { rateOverride = null, vocabMeta = null } = {}) {
   if (!isSpeechSupported()) {
     showToast('此瀏覽器不支援語音合成，請改用 Safari 或 Chrome 開啟', 4000);
     return;
@@ -236,9 +346,23 @@ async function handleSpeakSingle(text, triggerBtn) {
   if (isSequenceActive()) {
     stopBlindPlayback();
   }
+  if (vocabMeta && vocabMeta.day === appState.user.currentDay) {
+    if (vocabMeta.track === 'life') {
+      appState.sessionPlayedLife.add(vocabMeta.id);
+      if (appState.sessionPlayedLife.size >= 3) {
+        completeMicroTask(appState.user.currentDay, 'lifeVocab');
+      }
+    } else if (vocabMeta.track === 'medical') {
+      appState.sessionPlayedMed.add(vocabMeta.id);
+      if (appState.sessionPlayedMed.size >= 2) {
+        completeMicroTask(appState.user.currentDay, 'medVocab');
+      }
+    }
+  }
+
   if (triggerBtn) triggerBtn.classList.add('speaking');
   const res = await speakText(text, {
-    rate: appState.user.settings.speechRate,
+    rate: rateOverride ?? appState.user.settings.speechRate,
     voiceURI: appState.user.settings.voiceURI,
   });
   if (triggerBtn) triggerBtn.classList.remove('speaking');
@@ -349,7 +473,18 @@ function updateHeaderAndBadges() {
    共用元件渲染
    ========================================================================== */
 
-function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact' } = {}) {
+function renderWeakDotsHtml(vocabId) {
+  const hits = appState.user.weakProgress[vocabId] || 0;
+  return `
+    <span class="weak-dots" title="清剿進度 ${hits}/3" aria-label="弱點清剿進度 ${hits} / 3">
+      <span class="weak-dot ${hits >= 1 ? 'filled' : ''}"></span>
+      <span class="weak-dot ${hits >= 2 ? 'filled' : ''}"></span>
+      <span class="weak-dot ${hits >= 3 ? 'filled' : ''}"></span>
+    </span>
+  `;
+}
+
+function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', showWeakDots = false } = {}) {
   const showKanji = appState.user.settings.showKanji;
   const flagged = isWeakVocab(v.id);
   const expanded = appState.expandedVocabIds.has(v.id);
@@ -364,11 +499,12 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact' } = {
   return `
     <article class="vocab-item ${isMed ? 'medical' : 'life'} mode-${viewMode} ${expanded ? 'expanded' : ''} ${playing ? 'is-playing' : ''}" data-vocab-id="${escapeHtml(v.id)}">
       <div class="vocab-main" data-action="toggle-expand" data-id="${escapeHtml(v.id)}">
-        <button type="button" class="icon-btn speak-btn" data-action="speak" data-text="${escapeHtml(v.kana)}" aria-label="播放 ${escapeHtml(v.kana)} 發音">🔊</button>
+        <button type="button" class="icon-btn speak-btn" data-action="speak" data-text="${escapeHtml(v.kana)}" data-vocab-id="${escapeHtml(v.id)}" data-track="${escapeHtml(v.track)}" data-day="${v.day || appState.user.currentDay}" aria-label="播放 ${escapeHtml(v.kana)} 發音">🔊</button>
         <div class="vocab-text">
           <div class="vocab-badges">
             <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
             ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+            ${showWeakDots ? renderWeakDotsHtml(v.id) : ''}
           </div>
           <div class="vocab-top-line">
             <span class="vocab-kana">${escapeHtml(v.kana)}</span>
@@ -403,7 +539,8 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
   const showKanji = appState.user.settings.showKanji;
   const flagged = isWeakPattern(p.id);
   const formulaMain = showKanji ? p.pattern : p.kana;
-  const formulaSub = showKanji && p.pattern !== p.kana ? `<div class="pattern-kanji-sub">${escapeHtml(p.kana)}</div>` : '';
+  const formulaSub =
+    showKanji && p.pattern !== p.kana ? `<div class="pattern-kanji-sub">${escapeHtml(p.kana)}</div>` : '';
 
   const examplesHtml = p.examples
     .map((ex) => {
@@ -439,6 +576,97 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
   `;
 }
 
+function renderAdventurerCardHtml() {
+  const lv = getLevelInfo(appState.user.xp);
+  const title = getActiveTitle(appState.user);
+  const streak = appState.user.streak;
+  const bubble = appState.advBubble;
+
+  return `
+    <section class="adventurer-card" id="adventurer-card">
+      <div class="adventurer-row">
+        <button type="button" class="adventurer-stage" id="adventurer-stage" data-action="tap-adventurer" aria-label="點擊與冒險者互動說話">
+          ${renderAdventurerSVG(appState.user.rpg.equipped, appState.advMood)}
+          <span class="adv-tap-hint">點我說話</span>
+        </button>
+        <div class="adventurer-info">
+          <div class="adv-top-line">
+            <div class="adv-title-wrap">
+              <span class="adv-lv-badge">Lv.${lv.level}</span>
+              <span class="adv-title-text">${escapeHtml(title)}</span>
+            </div>
+            <button type="button" class="bag-btn" data-action="open-bag">🎒 裝備背包</button>
+          </div>
+          <div class="adv-xp-row" title="累計 ${lv.totalXp} XP">
+            <div class="adv-xp-track">
+              <div class="adv-xp-fill" style="width:${lv.pct}%"></div>
+            </div>
+            <span class="adv-xp-num">${lv.currentXp}/${lv.nextXp} XP</span>
+          </div>
+          <div class="adv-stats-row">
+            <span class="adv-stat-pill streak">🔥 連勝 ${streak.count} 天</span>
+            <span class="adv-stat-pill shield" title="每連續學習 5 天送 1 張，斷簽時自動消耗保住連勝">🛡️ 休診護盾 ${streak.shields}</span>
+          </div>
+        </div>
+      </div>
+
+      ${
+        bubble
+          ? `
+        <div class="adv-bubble ${bubble.flipped ? 'flipped' : ''}" data-action="flip-bubble" role="button" tabindex="0">
+          <div class="adv-bubble-jp">💬 ${escapeHtml(bubble.kana)}</div>
+          ${
+            bubble.flipped
+              ? `<div class="adv-bubble-zh">${escapeHtml(bubble.zh)}</div>`
+              : '<div class="adv-bubble-hint">👆 點擊氣泡翻面看中文意思</div>'
+          }
+        </div>
+      `
+          : ''
+      }
+    </section>
+  `;
+}
+
+function renderDailyQuestsHtml(dayNum) {
+  const t = getDayTasks(dayNum);
+  const doneCount = countCompletedDayTasks(dayNum);
+  const xpToday = doneCount * 25;
+
+  return `
+    <section class="daily-quests-card">
+      <div class="quests-head">
+        <h3 class="quests-title">⚡ 今日 4 格微任務</h3>
+        <span class="quests-xp-badge">${xpToday} / 100 XP</span>
+      </div>
+      <div class="quests-bar" aria-hidden="true">
+        <div class="quests-seg ${doneCount >= 1 ? 'done' : ''}"></div>
+        <div class="quests-seg ${doneCount >= 2 ? 'done' : ''}"></div>
+        <div class="quests-seg ${doneCount >= 3 ? 'done' : ''}"></div>
+        <div class="quests-seg ${doneCount >= 4 ? 'done' : ''}"></div>
+      </div>
+      <div class="quests-grid">
+        <button type="button" class="quest-item ${t.lifeVocab ? 'done' : ''}" data-action="toggle-quest" data-quest="lifeVocab">
+          <span class="quest-check">${t.lifeVocab ? '✓' : ''}</span>
+          <span>生活單字聽讀 (+25)</span>
+        </button>
+        <button type="button" class="quest-item ${t.medVocab ? 'done' : ''}" data-action="toggle-quest" data-quest="medVocab">
+          <span class="quest-check">${t.medVocab ? '✓' : ''}</span>
+          <span>醫療詞彙聽讀 (+25)</span>
+        </button>
+        <button type="button" class="quest-item ${t.quizPassed ? 'done' : ''}" data-action="quest-quiz">
+          <span class="quest-check">${t.quizPassed ? '✓' : ''}</span>
+          <span>聽音快篩 ≥80% (+25)</span>
+        </button>
+        <button type="button" class="quest-item ${t.aiCopied ? 'done' : ''}" data-action="quest-ai">
+          <span class="quest-check">${t.aiCopied ? '✓' : ''}</span>
+          <span>複製 AI 對練 (+25)</span>
+        </button>
+      </div>
+    </section>
+  `;
+}
+
 /* ==========================================================================
    5 個分頁渲染器
    ========================================================================== */
@@ -462,14 +690,32 @@ async function renderTodayTab() {
   const medCount = dayData.vocab.filter((v) => v.track === 'medical').length;
   const weakCountToday = dayData.vocab.filter((v) => isWeakVocab(v.id)).length;
 
-  const listeningPrompt = buildListeningQuizPrompt(dayData);
-  const roleplayPrompt = buildRoleplayPrompt(dayData);
+  const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+  const activeSpeed = AI_SPEED_PRESETS[speedId] || AI_SPEED_PRESETS.ultra_slow;
+  const listeningPrompt = buildListeningQuizPrompt(dayData, speedId);
+  const roleplayPrompt = buildRoleplayPrompt(dayData, speedId);
 
   const availableDays = getAvailableDayNumbers();
   const prevDay = availableDays.includes(dayNum - 1) ? dayNum - 1 : null;
   const nextDay = availableDays.includes(dayNum + 1) ? dayNum + 1 : null;
 
+  const speedPillsHtml = Object.values(AI_SPEED_PRESETS)
+    .map(
+      (p) => `
+      <button type="button" class="speed-pill ${p.id === speedId ? 'active' : ''}" data-action="set-ai-speed" data-speed="${p.id}">
+        ${escapeHtml(p.label)}
+      </button>
+    `
+    )
+    .join('');
+
   elMain.innerHTML = `
+    <!-- 頂部精巧 RPG 冒險者卡片 -->
+    ${renderAdventurerCardHtml()}
+
+    <!-- ⚡ 每日 4 格微任務 XP 條 -->
+    ${renderDailyQuestsHtml(dayNum)}
+
     <!-- 當日雙軌總覽 -->
     <section class="hero-card">
       <span class="phase-label">第 ${dayData.phase} 階段｜${escapeHtml(dayData.phaseName)}</span>
@@ -486,7 +732,7 @@ async function renderTodayTab() {
       </div>
     </section>
 
-    <!-- 今日單字表快速入口 -->
+    <!-- 今日單字表快速入口與聽音快篩 -->
     <section class="vocab-entry-card">
       <div class="vocab-entry-top">
         <h3 class="section-title">📚 今日核心單字（${dayData.vocab.length} 詞）</h3>
@@ -501,6 +747,9 @@ async function renderTodayTab() {
         <button type="button" class="btn btn-primary" data-action="open-today-vocab">開啟今日單字表</button>
         <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="today" data-default-label="🎧 今日連續盲聽">🎧 今日連續盲聽</button>
       </div>
+      <button type="button" class="btn btn-life btn-block vocab-quiz-cta" data-action="start-daily-quiz">
+        🎧 開始今日聽音快篩（純聽力 4 選 1）
+      </button>
     </section>
 
     <!-- 今日句型積木 -->
@@ -513,13 +762,19 @@ async function renderTodayTab() {
     </section>
 
     <!-- 一鍵複製 AI 語音對練區 -->
-    <section class="section-block">
+    <section class="section-block" id="ai-practice-section">
       <div class="section-head">
         <h3 class="section-title">🎙️ 一鍵 AI 語音對練</h3>
         <span class="section-sub">ChatGPT Voice / Gemini Live</span>
       </div>
       <div class="ai-card">
-        <p class="ai-desc">點擊下方按鈕自動組裝今日詞彙與情境指令，直接貼到語音 AI 開口練習！</p>
+        <div class="speed-preset-box">
+          <div class="speed-preset-pills" role="group" aria-label="AI 語音語速檔位">
+            ${speedPillsHtml}
+          </div>
+          <p class="speed-preset-desc">${escapeHtml(activeSpeed.shortDesc)}</p>
+        </div>
+        <p class="ai-desc">點擊下方按鈕自動組裝今日詞彙與雙重語速鎖定指令，直接貼到語音 AI 開口練習！</p>
         <div class="ai-btn-stack">
           <button type="button" class="ai-prompt-btn listening" data-action="copy-listening-prompt">
             <div>
@@ -539,7 +794,7 @@ async function renderTodayTab() {
 
         <details class="prompt-preview-details">
           <summary>
-            <span>預覽／展開 Prompt 原文（可手動微調）</span>
+            <span>預覽／展開 Prompt 原文（含語速雙重鎖定）</span>
             <span aria-hidden="true">▾</span>
           </summary>
           <div class="prompt-preview-block">
@@ -770,7 +1025,9 @@ async function renderWeakTab() {
   const allPatternsById = new Map(getAllLoadedPatterns().map((p) => [p.id, p]));
   const weakPatterns = appState.user.weakPatternIds.map((id) => allPatternsById.get(id)).filter(Boolean);
 
-  const weakPromptText = allWeakVocabUnfiltered.length > 0 ? buildWeakPoolPrompt(allWeakVocabUnfiltered) : '';
+  const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+  const weakPromptText =
+    allWeakVocabUnfiltered.length > 0 ? buildWeakPoolPrompt(allWeakVocabUnfiltered, speedId) : '';
 
   elMain.innerHTML = `
     <div class="toolbar-card">
@@ -782,7 +1039,8 @@ async function renderWeakTab() {
         </div>
       </div>
       <div class="toolbar-row" style="flex-direction:column;align-items:stretch;">
-        <button type="button" class="btn btn-primary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
+        <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點清剿挑戰（答對 3 次自動消滅紅燈）</button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
         <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
       </div>
       ${
@@ -805,18 +1063,24 @@ async function renderWeakTab() {
     <section class="section-block">
       <div class="section-head">
         <h3 class="section-title">🚩 不熟單字（${weakVocab.length} 詞）</h3>
-        <span class="section-sub">最新標記排最前</span>
+        <span class="section-sub">集滿 3 顆綠點自動移除</span>
       </div>
       ${
         weakVocab.length > 0
           ? `<div class="vocab-list">${weakVocab
-              .map((v) => renderVocabItemHtml(v, { showDayTag: true, viewMode: appState.user.settings.vocabViewMode }))
+              .map((v) =>
+                renderVocabItemHtml(v, {
+                  showDayTag: true,
+                  viewMode: appState.user.settings.vocabViewMode,
+                  showWeakDots: true,
+                })
+              )
               .join('')}</div>`
           : `
         <div class="empty-state">
-          <div class="empty-state-icon">🚩</div>
+          <div class="empty-state-icon">🎯</div>
           <h3 class="empty-state-title">目前沒有紅燈單字</h3>
-          <p class="empty-state-desc">在「單字表」中點擊單字右側的 🚩，就能集中到這裡盲聽複習與 AI 抽考。</p>
+          <p class="empty-state-desc">在「單字表」點擊 🚩 或在「聽音快篩」答錯的單字，都會自動收集到這裡進行 3 連勝清剿！</p>
         </div>
       `
       }
@@ -847,6 +1111,7 @@ function renderSettingsTab() {
   const showKanji = appState.user.settings.showKanji;
   const rate = appState.user.settings.speechRate;
   const debug = getLastSpeechDebug();
+  const lv = getLevelInfo(appState.user.xp);
 
   const voiceOptions = [
     `<option value="" ${!currentURI ? 'selected' : ''}>自動優先（本機離線 ja-JP 語音）</option>`,
@@ -901,17 +1166,17 @@ function renderSettingsTab() {
             <button type="button" class="btn btn-secondary" data-action="reload-voices">🔄 重新偵測語音</button>
           </div>
           <div class="setting-hint">
-            💡 手機無聲排查：① iPhone 請關閉側邊靜音鍵並用 <strong>Safari</strong> 開啟（勿用 LINE 內建瀏覽器）；② 試著把上方選單改選「系統預設 ja-JP」或本機 Kyoko / Haruka；③ Android 請至系統「文字轉語音」確認已下載日語語音包。
+            💡 手機無聲排查：① iPhone 請關閉側邊靜音鍵並用 <strong>Safari</strong> 開啟；② 試著把上方選單改選「系統預設 ja-JP」或本機 Kyoko / Haruka；③ Android 請確認已下載日語語音包。
           </div>
         </div>
       </div>
     </section>
 
     <section class="section-block">
-      <h2 class="section-title" style="margin-bottom:10px;">💾 進度備份與還原</h2>
+      <h2 class="section-title" style="margin-bottom:10px;">💾 進度與 RPG 裝備備份</h2>
       <div class="card">
         <p class="setting-hint" style="margin-top:0;">
-          所有打卡紀錄（已完成 ${appState.user.completedDays.length} 天）與紅燈弱點（單字 ${appState.user.weakVocabIds.length} 詞／句型 ${appState.user.weakPatternIds.length} 組）皆保存在本機瀏覽器。建議定期匯出 JSON 備份，防止清除快取遺失進度。
+          已保存：打卡 <strong>${appState.user.completedDays.length} 天</strong>、Lv.<strong>${lv.level}</strong>（${lv.totalXp} XP）、連勝 <strong>${appState.user.streak.count} 天</strong>、休診護盾 <strong>${appState.user.streak.shields} 張</strong>、紅燈弱點 <strong>${appState.user.weakVocabIds.length} 詞</strong>、神秘收藏 <strong>${appState.user.rpg.unlockedHiddenIds.length} 件</strong>。匯出 JSON 會一併完整備份！
         </p>
         <div class="backup-actions">
           <button type="button" class="btn btn-primary" data-action="export-json">⬇️ 匯出備份 JSON</button>
@@ -923,7 +1188,7 @@ function renderSettingsTab() {
     <section class="section-block">
       <h2 class="section-title" style="margin-bottom:10px;">⚠️ 重置資料</h2>
       <div class="card">
-        <p class="setting-hint" style="margin-top:0;">將清除本機所有打卡紀錄、弱點標記與偏好設定，無法復原。</p>
+        <p class="setting-hint" style="margin-top:0;">將清除本機所有打卡紀錄、XP、裝備收藏、弱點標記與偏好設定，無法復原。</p>
         <button type="button" class="btn btn-danger-outline btn-block" data-action="reset-all">清除全部學習進度</button>
       </div>
     </section>
@@ -952,12 +1217,487 @@ async function renderCurrentTab() {
 }
 
 /* ==========================================================================
+   Modal 系統：裝備背包 / 聽音快篩與弱點清剿 / 神秘寶箱
+   ========================================================================== */
+
+function clearQuizTimer() {
+  if (appState.quiz?.timerId) {
+    clearInterval(appState.quiz.timerId);
+    appState.quiz.timerId = null;
+  }
+}
+
+function closeModal() {
+  clearQuizTimer();
+  appState.activeModal = null;
+  appState.quiz = null;
+  appState.chestReward = null;
+  elModalRoot.classList.add('hidden');
+  elModalRoot.innerHTML = '';
+}
+
+function openBagModal() {
+  appState.activeModal = 'bag';
+  renderBagModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderBagModal() {
+  const showKanji = appState.user.settings.showKanji;
+  const activeSlot = appState.bagActiveSlot;
+  const equippedId = appState.user.rpg.equipped[activeSlot];
+  const lv = getLevelInfo(appState.user.xp);
+  const title = getActiveTitle(appState.user);
+
+  const itemsInSlot = EQUIPMENT_CATALOG.filter((it) => it.slot === activeSlot);
+  const totalUnlocked = EQUIPMENT_CATALOG.filter((it) => isItemUnlocked(it, appState.user)).length;
+
+  const slotTabsHtml = EQUIPMENT_SLOTS.map(
+    (s) => `
+      <button type="button" class="bag-slot-tab ${s.id === activeSlot ? 'active' : ''}" data-modal-action="bag-slot" data-slot="${s.id}">
+        ${escapeHtml(s.label)}
+      </button>
+    `
+  ).join('');
+
+  const itemsHtml = itemsInSlot
+    .map((item) => {
+      const unlocked = isItemUnlocked(item, appState.user);
+      const isEq = equippedId === item.id;
+
+      // 未解鎖的隱藏裝備不劇透名稱與台詞
+      if (item.hidden && !unlocked) {
+        return `
+          <div class="equip-card locked mystery">
+            <div class="icon-btn" aria-hidden="true">🎁</div>
+            <div class="equip-body">
+              <div class="equip-kana">？？？</div>
+              <div class="equip-meaning">神秘隱藏裝備</div>
+              <div class="equip-desc">在聽音快篩拿到 90% 以上或完成每日 4 格任務，有機率開啟神秘寶箱獲得！</div>
+            </div>
+            <span class="equip-action-btn locked">未解鎖</span>
+          </div>
+        `;
+      }
+
+      const kanjiPart =
+        showKanji && item.kanji && item.kanji !== item.kana ? `（${escapeHtml(item.kanji)}）` : '';
+
+      return `
+        <div class="equip-card ${isEq ? 'equipped' : ''} ${!unlocked ? 'locked' : ''} ${item.hidden ? 'mystery' : ''}">
+          <button type="button" class="icon-btn speak-btn" data-modal-action="speak-item" data-text="${escapeHtml(item.kana)}" aria-label="播放 ${escapeHtml(item.kana)} 發音">🔊</button>
+          <div class="equip-body">
+            <div class="equip-kana">${escapeHtml(item.kana)}${kanjiPart} ${item.hidden ? '✨' : ''}</div>
+            <div class="equip-meaning">${escapeHtml(item.meaning)}</div>
+            <div class="equip-desc">${escapeHtml(unlocked ? item.desc : item.unlockText)}</div>
+          </div>
+          ${
+            unlocked
+              ? `<button type="button" class="equip-action-btn ${isEq ? 'equipped' : ''}" data-modal-action="equip-item" data-slot="${item.slot}" data-id="${item.id}">${isEq ? '裝備中' : '換上'}</button>`
+              : `<span class="equip-action-btn locked">未解鎖</span>`
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🎒 冒險者裝備背包（${totalUnlocked}/${EQUIPMENT_CATALOG.length}）</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="bag-preview-box">
+          <div class="bag-preview-avatar">
+            ${renderAdventurerSVG(appState.user.rpg.equipped, 'happy')}
+          </div>
+          <div>
+            <div class="adv-lv-badge" style="display:inline-block;margin-bottom:4px;">Lv.${lv.level}｜${escapeHtml(title)}</div>
+            <div class="setting-hint">每件裝備都是日文單字卡，點左側 🔊 就能直接聽發音！</div>
+          </div>
+        </div>
+        <div class="bag-slot-tabs">${slotTabsHtml}</div>
+        <div class="equip-list">${itemsHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 聽音快篩挑戰 & 弱點 3 連勝清剿 Modal ---------- */
+
+function startQuizModal(mode, targetVocab, distractorPool) {
+  if (!targetVocab || targetVocab.length === 0) {
+    showToast('目前沒有可測驗的單字');
+    return;
+  }
+  stopBlindPlayback();
+  const questionCount = mode === 'weak' ? Math.min(8, targetVocab.length) : Math.min(8, targetVocab.length);
+  const questions = buildAudioQuizQuestions(targetVocab, distractorPool, questionCount);
+
+  appState.activeModal = 'quiz';
+  appState.quiz = {
+    mode, // 'daily' | 'weak'
+    questions,
+    index: 0,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    answered: false,
+    selectedIdx: -1,
+    lastMasteredWord: null,
+    masteredCount: 0,
+    finished: false,
+    pendingChest: null,
+    timeLeft: 12,
+    timerId: null,
+  };
+
+  elModalRoot.classList.remove('hidden');
+  renderQuizModal();
+  playCurrentQuizAudio(appState.user.settings.speechRate);
+  startQuizTimer();
+}
+
+function startQuizTimer() {
+  clearQuizTimer();
+  if (!appState.quiz || appState.quiz.finished || appState.quiz.answered) return;
+  appState.quiz.timeLeft = 12;
+  appState.quiz.timerId = setInterval(() => {
+    if (!appState.quiz || appState.quiz.answered || appState.quiz.finished) {
+      clearQuizTimer();
+      return;
+    }
+    appState.quiz.timeLeft = Math.max(0, +(appState.quiz.timeLeft - 0.2).toFixed(1));
+    const fill = document.getElementById('quiz-timer-fill');
+    if (fill) {
+      fill.style.width = `${Math.round((appState.quiz.timeLeft / 12) * 100)}%`;
+    }
+    if (appState.quiz.timeLeft <= 0) {
+      clearQuizTimer();
+      submitQuizAnswer(-1); // 逾時視同答錯
+    }
+  }, 200);
+}
+
+function playCurrentQuizAudio(rate) {
+  const q = appState.quiz?.questions[appState.quiz.index];
+  if (!q) return;
+  speakText(q.vocab.kana, {
+    rate: rate || appState.user.settings.speechRate,
+    voiceURI: appState.user.settings.voiceURI,
+  });
+}
+
+function submitQuizAnswer(optIndex) {
+  const quiz = appState.quiz;
+  if (!quiz || quiz.answered || quiz.finished) return;
+  clearQuizTimer();
+
+  const current = quiz.questions[quiz.index];
+  const chosen = optIndex >= 0 ? current.options[optIndex] : null;
+  const isCorrect = Boolean(chosen && chosen.isCorrect);
+
+  quiz.answered = true;
+  quiz.selectedIdx = optIndex;
+  quiz.lastMasteredWord = null;
+
+  if (isCorrect) {
+    quiz.score += 1;
+    quiz.combo += 1;
+    quiz.maxCombo = Math.max(quiz.maxCombo, quiz.combo);
+
+    if (quiz.mode === 'weak') {
+      const id = current.vocab.id;
+      const nextHits = (appState.user.weakProgress[id] || 0) + 1;
+      if (nextHits >= 3) {
+        // 3 連勝清剿通關！
+        const idx = appState.user.weakVocabIds.indexOf(id);
+        if (idx >= 0) appState.user.weakVocabIds.splice(idx, 1);
+        delete appState.user.weakProgress[id];
+        appState.user.xp += 15;
+        quiz.masteredCount += 1;
+        quiz.lastMasteredWord = current.vocab;
+        touchActivityAndNotify();
+        persistUser();
+      } else {
+        appState.user.weakProgress[id] = nextHits;
+        persistUser();
+      }
+    }
+  } else {
+    quiz.combo = 0;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([60, 40, 60]);
+      } catch {
+        // ignore
+      }
+    }
+    // 答錯自動加入弱點池並重唸一次正確發音
+    addWeakVocabAuto(current.vocab.id);
+    playCurrentQuizAudio(0.75);
+  }
+
+  renderQuizModal();
+}
+
+function nextQuizStep() {
+  const quiz = appState.quiz;
+  if (!quiz) return;
+  if (quiz.index + 1 < quiz.questions.length) {
+    quiz.index += 1;
+    quiz.answered = false;
+    quiz.selectedIdx = -1;
+    quiz.lastMasteredWord = null;
+    renderQuizModal();
+    playCurrentQuizAudio(appState.user.settings.speechRate);
+    startQuizTimer();
+  } else {
+    finishQuizModal();
+  }
+}
+
+function finishQuizModal() {
+  const quiz = appState.quiz;
+  if (!quiz) return;
+  clearQuizTimer();
+  quiz.finished = true;
+
+  const pct = Math.round((quiz.score / quiz.questions.length) * 100);
+  touchActivityAndNotify();
+
+  if (quiz.mode === 'daily') {
+    if (pct >= 80) {
+      completeMicroTask(appState.user.currentDay, 'quizPassed', true);
+    }
+    if (pct >= 90) {
+      quiz.pendingChest = rollMysteryChest(appState.user, 'quiz');
+    }
+  } else if (quiz.mode === 'weak' && pct >= 90 && quiz.questions.length >= 3) {
+    quiz.pendingChest = rollMysteryChest(appState.user, 'quiz');
+  }
+
+  persistUser();
+  renderQuizModal();
+}
+
+function renderQuizModal() {
+  const quiz = appState.quiz;
+  if (!quiz) return;
+  const showKanji = appState.user.settings.showKanji;
+  const titleText = quiz.mode === 'weak' ? '⚔️ 弱點清剿挑戰' : '🎧 今日聽音快篩';
+
+  if (quiz.finished) {
+    const pct = Math.round((quiz.score / quiz.questions.length) * 100);
+    const passed = pct >= 80;
+    elModalRoot.innerHTML = `
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title">${titleText}｜結算</h2>
+          <button type="button" class="modal-close-btn" data-modal-action="close-quiz" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="quiz-result-box">
+            <div style="font-size:44px;">${passed ? '🏆' : '💪'}</div>
+            <div class="quiz-score-big">${pct}%</div>
+            <p style="margin:4px 0 12px;font-weight:700;color:var(--ink-secondary);">
+              答對 ${quiz.score} / ${quiz.questions.length} 題 ｜ 最高連擊 ${quiz.maxCombo} Combo
+            </p>
+            ${
+              quiz.mode === 'daily' && passed
+                ? '<div class="quiz-feedback-box ok" style="margin-bottom:12px;">⚡ 達成 80% 門檻！微任務「聽音快篩」已完成（+25 XP）</div>'
+                : quiz.mode === 'weak' && quiz.masteredCount > 0
+                  ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">🎯 本輪成功消滅 ${quiz.masteredCount} 個紅燈弱點（+${quiz.masteredCount * 15} XP）！</div>`
+                  : '<div class="quiz-feedback-box ng" style="margin-bottom:12px;">答錯的單字已自動加入「弱點池」，隨時可回來清剿複習！</div>'
+            }
+            ${
+              quiz.pendingChest
+                ? `<button type="button" class="btn btn-primary btn-block" style="margin-bottom:8px;" data-modal-action="open-pending-chest">🎁 發現神秘寶箱！點我開啟</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-secondary btn-block" data-modal-action="close-quiz">返回學習頁面</button>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const current = quiz.questions[quiz.index];
+  const v = current.vocab;
+  const kanjiPart = showKanji && v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
+
+  const optionsHtml = current.options
+    .map((opt, idx) => {
+      let cls = '';
+      if (quiz.answered) {
+        if (opt.isCorrect) cls = 'correct';
+        else if (idx === quiz.selectedIdx) cls = 'wrong';
+      }
+      return `
+        <button type="button" class="quiz-opt-btn ${cls}" data-modal-action="quiz-answer" data-idx="${idx}" ${quiz.answered ? 'disabled' : ''}>
+          ${escapeHtml(opt.meaning)}
+        </button>
+      `;
+    })
+    .join('');
+
+  let feedbackHtml = '';
+  if (quiz.answered) {
+    const isCorrect = quiz.selectedIdx >= 0 && current.options[quiz.selectedIdx]?.isCorrect;
+    if (quiz.lastMasteredWord) {
+      feedbackHtml = `
+        <div class="quiz-feedback-box ok">
+          🎉 <strong>已完全掌握！</strong>「${escapeHtml(v.kana)}${kanjiPart}」累計答對 3 次，已自動移出弱點池並獲得 <strong>+15 XP</strong>！
+        </div>
+      `;
+    } else if (isCorrect) {
+      const weakNote =
+        quiz.mode === 'weak'
+          ? `（清剿進度 ${appState.user.weakProgress[v.id] || 0}/3）`
+          : '';
+      feedbackHtml = `
+        <div class="quiz-feedback-box ok">
+          ✅ 答對了！<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)} ${weakNote}
+        </div>
+      `;
+    } else {
+      feedbackHtml = `
+        <div class="quiz-feedback-box ng">
+          ❌ 正確答案：<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)}<br/>
+          <span style="font-size:12px;">已自動用慢速重唸一次，並加入「弱點池」加強複習 🚩</span>
+        </div>
+      `;
+    }
+  }
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">${titleText}</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close-quiz" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="quiz-topbar">
+          <span>第 ${quiz.index + 1} / ${quiz.questions.length} 題</span>
+          <span class="combo-pill">🔥 ${quiz.combo} Combo</span>
+        </div>
+        <div class="quiz-timer-track">
+          <div class="quiz-timer-fill" id="quiz-timer-fill" style="width:${Math.round((quiz.timeLeft / 12) * 100)}%"></div>
+        </div>
+
+        <div class="quiz-audio-panel">
+          <div style="font-size:13px;font-weight:700;color:var(--ink-secondary);">
+            ${quiz.answered ? `${escapeHtml(v.kana)}${kanjiPart}` : '👂 仔細聽日語發音，選出正確中文意思'}
+          </div>
+          <div class="quiz-audio-btns">
+            <button type="button" class="btn btn-primary" data-modal-action="quiz-replay" data-rate="1">🔊 重聽</button>
+            <button type="button" class="btn btn-secondary" data-modal-action="quiz-replay" data-rate="0.75">🐢 0.75x 慢速</button>
+          </div>
+        </div>
+
+        <div class="quiz-options">${optionsHtml}</div>
+        ${feedbackHtml}
+
+        ${
+          quiz.answered
+            ? `<button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" data-modal-action="quiz-next">${quiz.index + 1 < quiz.questions.length ? '下一題 →' : '查看成績結算'}</button>`
+            : ''
+        }
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 神秘寶箱 Modal ---------- */
+
+function openChestModal(reward) {
+  appState.activeModal = 'chest';
+  appState.chestReward = { reward, opened: false };
+  renderChestModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderChestModal() {
+  const data = appState.chestReward;
+  if (!data) return;
+  const showKanji = appState.user.settings.showKanji;
+
+  if (!data.opened) {
+    elModalRoot.innerHTML = `
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title">✨ 神秘寶箱出現了！</h2>
+          <button type="button" class="modal-close-btn" data-modal-action="close-chest" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="chest-box">
+            <div class="chest-emoji">🎁</div>
+            <p style="font-weight:700;margin:0 0 14px;">表現太優秀了！冒險途中發現一個發光的神秘寶箱！</p>
+            <button type="button" class="btn btn-primary btn-block" data-modal-action="reveal-chest">✨ 點擊開啟寶箱</button>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const r = data.reward;
+  let rewardContent = '';
+  if (r.type === 'equipment') {
+    const it = r.item;
+    const kanjiPart = showKanji && it.kanji && it.kanji !== it.kana ? `（${escapeHtml(it.kanji)}）` : '';
+    rewardContent = `
+      <div class="chest-emoji">🎊</div>
+      <div class="phase-label">解鎖隱藏版神秘裝備！</div>
+      <div style="font-family:var(--font-jp);font-size:24px;font-weight:800;margin:6px 0 2px;">${escapeHtml(it.kana)}${kanjiPart}</div>
+      <div style="font-size:15px;font-weight:700;color:var(--life);margin-bottom:6px;">${escapeHtml(it.meaning)}</div>
+      <p style="font-size:13px;color:var(--ink-secondary);margin:0 0 14px;">${escapeHtml(it.desc)}</p>
+      <div class="backup-actions" style="margin-bottom:10px;">
+        <button type="button" class="btn btn-secondary" data-modal-action="speak-item" data-text="${escapeHtml(it.kana)}">🔊 聽發音</button>
+        <button type="button" class="btn btn-primary" data-modal-action="equip-chest-item" data-slot="${it.slot}" data-id="${it.id}">✨ 立刻裝備</button>
+      </div>
+    `;
+  } else if (r.type === 'title') {
+    rewardContent = `
+      <div class="chest-emoji">🏅</div>
+      <div class="phase-label">解鎖稀有稱號！</div>
+      <div style="font-size:22px;font-weight:800;margin:10px 0 14px;">${escapeHtml(r.title)}</div>
+      <p style="font-size:13px;color:var(--ink-secondary);margin:0 0 14px;">已自動為你的冒險者換上這個閃亮稱號！</p>
+    `;
+  } else {
+    rewardContent = `
+      <div class="chest-emoji">⚡</div>
+      <div class="phase-label">全隱藏收集獎勵！</div>
+      <div style="font-size:24px;font-weight:800;color:var(--med);margin:8px 0 14px;">+${r.amount} Bonus XP</div>
+    `;
+  }
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🎁 寶箱開啟成功</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close-chest" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="chest-box">
+          ${rewardContent}
+          <button type="button" class="btn btn-secondary btn-block" data-modal-action="close-chest">收進背包</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* ==========================================================================
    事件綁定
    ========================================================================== */
 
 elBtnCheckin.addEventListener('click', () => {
   toggleDayCheckin(appState.user.currentDay);
   if (appState.activeTab === 'map') renderMapTab();
+  else if (appState.activeTab === 'today') renderTodayTab();
 });
 
 elBtnToggleKanji.addEventListener('click', () => {
@@ -987,16 +1727,185 @@ elBottomNav.addEventListener('click', (e) => {
   renderCurrentTab();
 });
 
+// Modal 事件委派
+elModalRoot.addEventListener('click', async (e) => {
+  if (e.target === elModalRoot) {
+    closeModal();
+    await renderCurrentTab();
+    return;
+  }
+
+  const el = e.target.closest('[data-modal-action]');
+  if (!el) return;
+  const act = el.dataset.modalAction;
+
+  if (act === 'close' || act === 'close-quiz' || act === 'close-chest') {
+    closeModal();
+    await renderCurrentTab();
+    return;
+  }
+
+  if (act === 'bag-slot') {
+    appState.bagActiveSlot = el.dataset.slot;
+    renderBagModal();
+    return;
+  }
+
+  if (act === 'speak-item') {
+    handleSpeakSingle(el.dataset.text, el);
+    return;
+  }
+
+  if (act === 'equip-item') {
+    appState.user.rpg.equipped[el.dataset.slot] = el.dataset.id;
+    persistUser();
+    renderBagModal();
+    showToast('已換上新裝備 ✨');
+    return;
+  }
+
+  if (act === 'quiz-replay') {
+    const rate = Number(el.dataset.rate) || 1.0;
+    playCurrentQuizAudio(rate);
+    return;
+  }
+
+  if (act === 'quiz-answer') {
+    submitQuizAnswer(Number(el.dataset.idx));
+    return;
+  }
+
+  if (act === 'quiz-next') {
+    nextQuizStep();
+    return;
+  }
+
+  if (act === 'open-pending-chest') {
+    const reward = appState.quiz?.pendingChest;
+    closeModal();
+    if (reward) openChestModal(reward);
+    return;
+  }
+
+  if (act === 'reveal-chest') {
+    if (appState.chestReward) {
+      appState.chestReward.opened = true;
+      renderChestModal();
+      if (appState.chestReward.reward?.type === 'equipment') {
+        handleSpeakSingle(appState.chestReward.reward.item.kana, null);
+      }
+    }
+    return;
+  }
+
+  if (act === 'equip-chest-item') {
+    appState.user.rpg.equipped[el.dataset.slot] = el.dataset.id;
+    persistUser();
+    closeModal();
+    await renderCurrentTab();
+    showToast('已換上神秘裝備 ✨');
+  }
+});
+
 // 主內容區事件委派
 elMain.addEventListener('click', async (e) => {
   const actionEl = e.target.closest('[data-action]');
   if (!actionEl) return;
   const action = actionEl.dataset.action;
 
+  if (action === 'tap-adventurer') {
+    const now = Date.now();
+    appState.advTapTimestamps = appState.advTapTimestamps.filter((ts) => now - ts < 3500);
+    appState.advTapTimestamps.push(now);
+
+    const line = pickAdventurerLine({
+      rapidTapCount: appState.advTapTimestamps.length,
+    });
+    if (line.isEasterEgg) {
+      appState.advTapTimestamps = [];
+    }
+
+    appState.advMood = line.mood || 'happy';
+    appState.advBubble = { kana: line.kana, zh: line.zh, flipped: false };
+
+    await renderTodayTab();
+    const stage = document.getElementById('adventurer-stage');
+    if (stage) {
+      stage.classList.add('bounce');
+      if (appState.advBounceTimer) clearTimeout(appState.advBounceTimer);
+      appState.advBounceTimer = setTimeout(() => stage.classList.remove('bounce'), 380);
+    }
+    handleSpeakSingle(line.kana, null);
+    return;
+  }
+
+  if (action === 'flip-bubble') {
+    if (appState.advBubble) {
+      appState.advBubble.flipped = !appState.advBubble.flipped;
+      await renderTodayTab();
+    }
+    return;
+  }
+
+  if (action === 'open-bag') {
+    openBagModal();
+    return;
+  }
+
+  if (action === 'toggle-quest') {
+    const questKey = actionEl.dataset.quest;
+    const tasks = getDayTasks(appState.user.currentDay);
+    if (!tasks[questKey]) {
+      completeMicroTask(appState.user.currentDay, questKey);
+      await renderTodayTab();
+    } else {
+      showToast('這格微任務已完成囉 ✅');
+    }
+    return;
+  }
+
+  if (action === 'quest-quiz' || action === 'start-daily-quiz') {
+    const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
+    if (!dayData) return;
+    startQuizModal('daily', dayData.vocab, dayData.vocab);
+    return;
+  }
+
+  if (action === 'quest-ai') {
+    const sec = document.getElementById('ai-practice-section');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+
+  if (action === 'set-ai-speed') {
+    appState.user.settings.aiSpeedPreset = actionEl.dataset.speed;
+    persistUser();
+    await renderTodayTab();
+    return;
+  }
+
+  if (action === 'start-weak-purge') {
+    await loadAllAvailableDays();
+    const weakList = getFilteredWeakVocab();
+    if (weakList.length === 0) {
+      showToast('弱點池目前是空的！先去單字表標記 🚩 或做聽音快篩吧');
+      return;
+    }
+    startQuizModal('weak', weakList, getAllLoadedVocab());
+    return;
+  }
+
   if (action === 'speak') {
     e.stopPropagation();
     const text = actionEl.dataset.text;
-    handleSpeakSingle(text, actionEl);
+    const vocabMeta = actionEl.dataset.vocabId
+      ? {
+          id: actionEl.dataset.vocabId,
+          track: actionEl.dataset.track,
+          day: Number(actionEl.dataset.day),
+        }
+      : null;
+    handleSpeakSingle(text, actionEl, { vocabMeta });
     return;
   }
 
@@ -1063,10 +1972,15 @@ elMain.addEventListener('click', async (e) => {
   if (action === 'copy-listening-prompt') {
     const dayData = await loadDayData(appState.user.currentDay);
     if (!dayData) return;
-    const ok = await copyToClipboard(buildListeningQuizPrompt(dayData));
+    const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+    const ok = await copyToClipboard(buildListeningQuizPrompt(dayData, speedId));
+    if (ok) {
+      completeMicroTask(appState.user.currentDay, 'aiCopied', true);
+      await renderTodayTab();
+    }
     showToast(
       ok
-        ? '已複製！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習'
+        ? '已複製！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習（+25 XP ⚡）'
         : '複製失敗，請展開下方原文手動複製',
       3400
     );
@@ -1076,10 +1990,15 @@ elMain.addEventListener('click', async (e) => {
   if (action === 'copy-roleplay-prompt') {
     const dayData = await loadDayData(appState.user.currentDay);
     if (!dayData) return;
-    const ok = await copyToClipboard(buildRoleplayPrompt(dayData));
+    const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+    const ok = await copyToClipboard(buildRoleplayPrompt(dayData, speedId));
+    if (ok) {
+      completeMicroTask(appState.user.currentDay, 'aiCopied', true);
+      await renderTodayTab();
+    }
     showToast(
       ok
-        ? '已複製！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習'
+        ? '已複製！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習（+25 XP ⚡）'
         : '複製失敗，請展開下方原文手動複製',
       3400
     );
@@ -1093,7 +2012,8 @@ elMain.addEventListener('click', async (e) => {
       showToast('弱點池目前是空的，請先標記不熟單字 🚩');
       return;
     }
-    const ok = await copyToClipboard(buildWeakPoolPrompt(weakList));
+    const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+    const ok = await copyToClipboard(buildWeakPoolPrompt(weakList, speedId));
     showToast(
       ok
         ? '已複製弱點總複習 Prompt！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習'
@@ -1129,6 +2049,8 @@ elMain.addEventListener('click', async (e) => {
       stopBlindPlayback();
       appState.user.currentDay = nextDay;
       appState.vocabFilterDay = nextDay;
+      appState.sessionPlayedLife.clear();
+      appState.sessionPlayedMed.clear();
       persistUser();
       appState.activeTab = 'today';
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1181,7 +2103,7 @@ elMain.addEventListener('click', async (e) => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('已下載備份檔 JSON ✅');
+    showToast('已下載備份檔 JSON（含 RPG 與微任務資料）✅');
     return;
   }
 
@@ -1192,13 +2114,14 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'reset-all') {
-    const ok1 = window.confirm('確定要清除所有學習打卡紀錄與弱點標記嗎？');
+    const ok1 = window.confirm('確定要清除所有學習打卡紀錄、XP、裝備與弱點標記嗎？');
     if (!ok1) return;
     const ok2 = window.confirm('再次確認：此動作無法復原，確定重置？');
     if (!ok2) return;
     stopBlindPlayback();
     appState.user = resetState();
     appState.expandedVocabIds.clear();
+    appState.advBubble = null;
     updateHeaderAndBadges();
     renderSettingsTab();
     showToast('已重置所有本機學習資料');
@@ -1240,7 +2163,7 @@ elImportFileInput.addEventListener('change', async (e) => {
     appState.user = saveState(restored);
     updateHeaderAndBadges();
     renderSettingsTab();
-    showToast('學習進度還原成功 🎉');
+    showToast('學習進度與 RPG 裝備還原成功 🎉');
   } catch (err) {
     showToast(`匯入失敗：${err.message}`);
   }
@@ -1267,7 +2190,6 @@ async function bootstrap() {
     }
     await loadDayData(appState.user.currentDay);
     await renderCurrentTab();
-    // 背景預載其他已開放天數，讓弱點池與全域搜尋零延遲
     loadAllAvailableDays();
   } catch (err) {
     elMain.innerHTML = `

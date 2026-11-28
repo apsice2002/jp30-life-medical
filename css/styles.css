@@ -1375,3 +1375,718 @@ a {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+
+/* ==========================================================================
+   Phase 2.5：冒險者卡片、每日 4 格微任務、AI 3 段語速、聽音快篩與 Modal
+   ========================================================================== */
+
+/* 頂部精巧冒險者卡片 */
+.adventurer-card {
+  position: relative;
+  background: linear-gradient(135deg, #FFFFFF 0%, #EFFAF8 100%);
+  border: 1px solid var(--med-border);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.adventurer-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.adventurer-stage {
+  position: relative;
+  flex-shrink: 0;
+  width: 82px;
+  height: 82px;
+  border-radius: 16px;
+  background: #F0FAF8;
+  border: 1px solid var(--med-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  overflow: visible;
+}
+
+.adventurer-svg {
+  width: 78px;
+  height: 78px;
+  display: block;
+}
+
+.adventurer-stage.bounce .adventurer-svg {
+  animation: advBounce 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes advBounce {
+  0% { transform: scale(1) translateY(0); }
+  45% { transform: scale(1.09, 0.93) translateY(-6px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+.adv-tap-hint {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--med);
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.adventurer-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.adv-top-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.adv-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.adv-lv-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--life);
+  color: #FFFFFF;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.adv-title-text {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bag-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.adv-xp-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.adv-xp-track {
+  flex: 1;
+  height: 7px;
+  background: rgba(15, 23, 42, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.adv-xp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0F766E, #14B8A6);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.adv-xp-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.adv-stats-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adv-stat-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+}
+
+.adv-stat-pill.streak {
+  background: #FFF7ED;
+  border-color: rgba(234, 88, 12, 0.25);
+  color: #C2410C;
+}
+
+.adv-stat-pill.shield {
+  background: #EFF6FF;
+  border-color: rgba(37, 99, 235, 0.25);
+  color: #1D4ED8;
+}
+
+/* 對話氣泡（預設純假名，點擊翻面中文） */
+.adv-bubble {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1.5px solid var(--med-border);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.adv-bubble.flipped {
+  background: #FEFCE8;
+  border-color: rgba(202, 138, 4, 0.35);
+}
+
+.adv-bubble-jp {
+  font-family: var(--font-jp);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.adv-bubble-zh {
+  font-size: 13px;
+  font-weight: 600;
+  color: #854D0E;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(202, 138, 4, 0.3);
+}
+
+.adv-bubble-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+
+/* ⚡ 每日 4 格微任務 XP 條 */
+.daily-quests-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 13px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.quests-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.quests-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.quests-xp-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--med);
+  background: var(--med-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.quests-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.quests-seg {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  transition: background 0.25s ease;
+}
+
+.quests-seg.done {
+  background: linear-gradient(90deg, var(--med), #14B8A6);
+}
+
+.quests-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.quest-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-page);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.3;
+  transition: all 0.15s ease;
+}
+
+.quest-item.done {
+  background: var(--done-soft);
+  border-color: var(--done-border);
+  color: var(--done);
+}
+
+.quest-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--surface);
+}
+
+.quest-item.done .quest-check {
+  background: var(--done);
+  border-color: var(--done);
+  color: #FFFFFF;
+}
+
+/* AI 3 段式語速切換列 */
+.speed-preset-box {
+  margin-bottom: 12px;
+  padding: 9px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.speed-preset-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.speed-pill {
+  padding: 7px 4px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.speed-pill.active {
+  background: var(--med);
+  color: #FFFFFF;
+  border-color: var(--med);
+  box-shadow: var(--shadow-sm);
+}
+
+.speed-preset-desc {
+  margin: 7px 2px 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* 弱點池 3 連勝清剿點 */
+.weak-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+}
+
+.weak-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--weak);
+  background: transparent;
+}
+
+.weak-dot.filled {
+  background: var(--done);
+  border-color: var(--done);
+}
+
+/* 今日單字入口 3 按鈕輔助 */
+.vocab-quiz-cta {
+  margin-top: 8px;
+}
+
+/* ==========================================================================
+   Modal 系統（裝備背包 / 聽音快篩 / 弱點清剿 / 神秘寶箱）
+   ========================================================================== */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+@media (min-width: 520px) {
+  .modal-backdrop {
+    align-items: center;
+  }
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 456px;
+  max-height: 88dvh;
+  background: var(--surface);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3);
+  animation: modalRise 0.2s ease-out;
+}
+
+@keyframes modalRise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.modal-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-body {
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 裝備背包 Modal */
+.bag-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #F0FAF8, #EFF4FA);
+  border: 1px solid var(--med-border);
+  margin-bottom: 12px;
+}
+
+.bag-preview-avatar .adventurer-svg {
+  width: 88px;
+  height: 88px;
+}
+
+.bag-slot-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.bag-slot-tab {
+  padding: 7px 4px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  text-align: center;
+}
+
+.bag-slot-tab.active {
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.equip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.equip-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+}
+
+.equip-card.equipped {
+  border-color: var(--med);
+  background: #F2FBF9;
+}
+
+.equip-card.locked {
+  opacity: 0.65;
+  background: var(--bg-page);
+}
+
+.equip-card.mystery {
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.equip-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.equip-kana {
+  font-family: var(--font-jp);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.equip-meaning {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--life);
+}
+
+.equip-desc {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.equip-action-btn {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.equip-action-btn.equipped {
+  background: var(--done-soft);
+  color: var(--done);
+  border: 1px solid var(--done-border);
+}
+
+.equip-action-btn.locked {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+/* 聽音快篩挑戰 Modal */
+.quiz-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.combo-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  color: #EA580C;
+  border: 1px solid rgba(234, 88, 12, 0.25);
+  font-weight: 800;
+}
+
+.quiz-timer-track {
+  height: 6px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.quiz-timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0F766E, #F59E0B);
+  transition: width 0.2s linear;
+}
+
+.quiz-audio-panel {
+  text-align: center;
+  padding: 18px 14px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #F0FAF8, #EEF4FA);
+  border: 1px solid var(--med-border);
+  margin-bottom: 14px;
+}
+
+.quiz-audio-btns {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.quiz-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.quiz-opt-btn {
+  width: 100%;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  transition: all 0.14s ease;
+}
+
+.quiz-opt-btn.correct {
+  background: var(--done-soft);
+  border-color: var(--done);
+  color: var(--done);
+}
+
+.quiz-opt-btn.wrong {
+  background: var(--weak-soft);
+  border-color: var(--weak);
+  color: var(--weak);
+  animation: quizShake 0.32s ease;
+}
+
+@keyframes quizShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.quiz-feedback-box {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.quiz-feedback-box.ok {
+  background: var(--done-soft);
+  color: var(--done);
+  border: 1px solid var(--done-border);
+}
+
+.quiz-feedback-box.ng {
+  background: var(--weak-soft);
+  color: var(--weak);
+  border: 1px solid var(--weak-border);
+}
+
+.quiz-result-box {
+  text-align: center;
+  padding: 10px 6px;
+}
+
+.quiz-score-big {
+  font-size: 40px;
+  font-weight: 800;
+  color: var(--med);
+  line-height: 1.1;
+  margin: 6px 0;
+}
+
+/* 神秘寶箱 Modal */
+.chest-box {
+  text-align: center;
+  padding: 12px 6px;
+}
+
+.chest-emoji {
+  font-size: 58px;
+  display: inline-block;
+  margin: 6px 0 10px;
+  animation: chestPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes chestPop {
+  0% { transform: scale(0.4) rotate(-8deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}

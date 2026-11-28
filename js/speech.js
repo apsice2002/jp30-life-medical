@@ -193,6 +193,12 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function prepareTextForSpeech(rawText) {
+  const text = String(rawText || '').trim();
+  // 將禮貌問句結尾的「。」改為「？」，讓手機日語 TTS 語尾上揚更自然清楚
+  return text.replace(/(ですか|ますか|ませんか|ましたか|でしたか|でしょうか|されますか|されましたか)。$/u, '$1？');
+}
+
 function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
@@ -201,7 +207,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
     }
 
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(prepareTextForSpeech(text));
     utterance.lang = voice && voice.lang ? voice.lang : 'ja-JP';
     utterance.rate = rate || 1.0;
     utterance.pitch = 1.0;
