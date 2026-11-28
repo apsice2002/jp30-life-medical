@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="JP30 日語生活與醫療聽力">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#1E4E79"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="212" r="118" fill="rgba(255,255,255,0.12)"/>
+  <path d="M236 138h40v54h54v40h-54v54h-40v-54h-54v-40h54z" fill="#FFFFFF" opacity="0.95"/>
+  <path d="M148 334c26 24 64 38 108 38s82-14 108-38" fill="none" stroke="#99F6E4" stroke-width="18" stroke-linecap="round"/>
+  <text x="256" y="446" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="800" letter-spacing="4">JP30</text>
+</svg>

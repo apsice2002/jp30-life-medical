@@ -1,0 +1,1377 @@
+/* ==========================================================================
+   30 天日語「生活溝通＋醫療問診聽力」Mobile-First 樣式表
+   ========================================================================== */
+
+:root {
+  --bg-outer: #E9EEF2;
+  --bg-page: #F6F8FA;
+  --surface: #FFFFFF;
+  --surface-subtle: #F1F5F8;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  --ink: #17212B;
+  --ink-secondary: #4B5B6B;
+  --ink-muted: #708090;
+
+  /* 軌道 A：生活（和風藍靛） */
+  --life: #245580;
+  --life-soft: #ECF3F9;
+  --life-border: rgba(36, 85, 128, 0.22);
+
+  /* 軌道 B：醫療（臨床青綠） */
+  --med: #0F766E;
+  --med-soft: #E5F6F4;
+  --med-border: rgba(15, 118, 110, 0.24);
+
+  /* 狀態色 */
+  --weak: #DC2626;
+  --weak-soft: #FEF2F2;
+  --weak-border: rgba(220, 38, 38, 0.25);
+
+  --done: #15803D;
+  --done-soft: #ECFDF5;
+  --done-border: rgba(21, 128, 61, 0.26);
+
+  --accent: #0F766E;
+  --accent-dark: #115E59;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+
+  --header-h: 102px;
+  --nav-h: 66px;
+  --font-sans: 'Noto Sans TC', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'PingFang TC', sans-serif;
+  --font-jp: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-outer);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+a {
+  color: var(--life);
+  text-decoration: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   App Shell (手機單手操作設計，桌面置中 480px)
+   ========================================================================== */
+
+.app-shell {
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--bg-page);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 0 36px rgba(15, 23, 42, 0.08);
+}
+
+/* ==========================================================================
+   Sticky Header
+   ========================================================================== */
+
+.sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.header-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.day-pill {
+  flex-shrink: 0;
+  background: var(--med);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.header-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.checkin-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  transition: all 0.16s ease;
+}
+
+.checkin-btn.completed {
+  background: var(--done-soft);
+  border-color: var(--done);
+  color: var(--done);
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.control-toggles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border);
+  transition: all 0.15s ease;
+}
+
+.toggle-chip.active {
+  background: var(--life-soft);
+  color: var(--life);
+  border-color: var(--life-border);
+}
+
+.toggle-chip.rate-slow {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: rgba(146, 64, 14, 0.25);
+}
+
+.chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.mini-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-progress-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-progress-track {
+  width: 54px;
+  height: 6px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mini-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--med), var(--life));
+  border-radius: 999px;
+  transition: width 0.28s ease;
+}
+
+/* 盲聽狀態橫幅 */
+.player-banner {
+  margin-top: 9px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #0F172A;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.player-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34D399;
+  flex-shrink: 0;
+  animation: pulse 1.2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.25); }
+}
+
+.btn-stop-banner {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+/* ==========================================================================
+   Main Content
+   ========================================================================== */
+
+.main-content {
+  flex: 1;
+  padding: 14px 14px calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 22px);
+}
+
+.loading-state {
+  text-align: center;
+  padding: 56px 20px;
+  color: var(--ink-muted);
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 12px;
+  border: 3px solid var(--border);
+  border-top-color: var(--med);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 區塊標題 */
+.section-block {
+  margin-bottom: 18px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.section-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* 卡片基礎 */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card + .card {
+  margin-top: 10px;
+}
+
+/* ==========================================================================
+   Today Tab
+   ========================================================================== */
+
+.hero-card {
+  background: linear-gradient(145deg, #FFFFFF 0%, #F1F8F7 100%);
+  border: 1px solid var(--med-border);
+  border-radius: var(--radius-lg);
+  padding: 15px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-md);
+}
+
+.phase-label {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--med);
+  background: var(--med-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.hero-day-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.track-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-summary-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.track-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-top: 1px;
+}
+
+.track-tag.life {
+  background: var(--life-soft);
+  color: var(--life);
+}
+
+.track-tag.medical {
+  background: var(--med-soft);
+  color: var(--med);
+}
+
+/* 今日單字表快速入口卡片 */
+.vocab-entry-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.vocab-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vocab-entry-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.stat-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+
+.stat-chip.life {
+  background: var(--life-soft);
+  color: var(--life);
+}
+
+.stat-chip.medical {
+  background: var(--med-soft);
+  color: var(--med);
+}
+
+.stat-chip.weak {
+  background: var(--weak-soft);
+  color: var(--weak);
+}
+
+.vocab-entry-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 通用按鈕 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.btn-primary {
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.btn-primary:hover {
+  background: var(--accent-dark);
+}
+
+.btn-secondary {
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+
+.btn-life {
+  background: var(--life);
+  color: #FFFFFF;
+}
+
+.btn-danger-outline {
+  background: var(--weak-soft);
+  color: var(--weak);
+  border: 1px solid var(--weak-border);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* 句型積木卡片 */
+.pattern-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.pattern-card + .pattern-card {
+  margin-top: 10px;
+}
+
+.pattern-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.pattern-formula {
+  font-family: var(--font-jp);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.pattern-kanji-sub {
+  font-family: var(--font-jp);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.pattern-meaning {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--life);
+  margin-bottom: 4px;
+}
+
+.pattern-tip {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  padding: 7px 10px;
+  border-radius: 8px;
+  margin: 8px 0 10px;
+}
+
+.example-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #FAFBFD;
+}
+
+.example-box + .example-box {
+  margin-top: 8px;
+}
+
+.example-box.medical {
+  background: #F4FBF9;
+  border-color: var(--med-border);
+}
+
+.example-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.example-jp {
+  font-family: var(--font-jp);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.example-zh {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+/* AI 語音對練區 */
+.ai-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.ai-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.ai-btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.ai-prompt-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.ai-prompt-btn.listening {
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.ai-prompt-btn.roleplay {
+  background: var(--life);
+  color: #FFFFFF;
+}
+
+.ai-prompt-btn-title {
+  font-size: 14px;
+  font-weight: 800;
+  display: block;
+}
+
+.ai-prompt-btn-sub {
+  font-size: 11.5px;
+  opacity: 0.88;
+  display: block;
+  margin-top: 2px;
+}
+
+.prompt-preview-details {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.prompt-preview-details summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.prompt-preview-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.prompt-preview-block {
+  margin-top: 10px;
+}
+
+.prompt-preview-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.prompt-pre {
+  margin: 0 0 10px;
+  padding: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ink);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+/* 影子跟讀 */
+.shadow-item {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.shadow-item + .shadow-item {
+  margin-top: 8px;
+}
+
+.shadow-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--life);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shadow-tip {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.day-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* ==========================================================================
+   Vocab Tab & Weak Pool Vocab Items
+   ========================================================================== */
+
+.toolbar-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.toolbar-row:last-child {
+  margin-bottom: 0;
+}
+
+.select-input,
+.search-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.select-input:focus,
+.search-input:focus {
+  border-color: var(--med);
+  background: var(--surface);
+}
+
+.pill-group {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+
+.filter-pill {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid transparent;
+  text-align: center;
+}
+
+.filter-pill.active {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+.filter-pill.active.life {
+  background: var(--life);
+}
+
+.filter-pill.active.medical {
+  background: var(--med);
+}
+
+.view-mode-btn {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border);
+}
+
+.vocab-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.blind-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--med-soft);
+  color: var(--med);
+  border: 1px solid var(--med-border);
+}
+
+.blind-play-btn.playing {
+  background: #0F172A;
+  color: #FFFFFF;
+  border-color: #0F172A;
+}
+
+/* 單字項目 */
+.vocab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vocab-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vocab-item.medical {
+  background: #F6FCFB;
+  border-color: var(--med-border);
+}
+
+.vocab-item.is-playing {
+  border-color: var(--med);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.22);
+}
+
+.vocab-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+
+.vocab-item.mode-card .vocab-main {
+  align-items: flex-start;
+  padding: 14px 13px;
+}
+
+.icon-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border);
+  transition: all 0.14s ease;
+}
+
+.icon-btn.speak-btn {
+  background: var(--life-soft);
+  color: var(--life);
+  border-color: var(--life-border);
+}
+
+.vocab-item.medical .icon-btn.speak-btn,
+.example-box.medical .icon-btn.speak-btn {
+  background: var(--med-soft);
+  color: var(--med);
+  border-color: var(--med-border);
+}
+
+.icon-btn.speak-btn.speaking {
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.icon-btn.flag-btn.flagged {
+  background: var(--weak-soft);
+  color: var(--weak);
+  border-color: var(--weak-border);
+}
+
+.vocab-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.vocab-top-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vocab-kana {
+  font-family: var(--font-jp);
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.vocab-item.mode-card .vocab-kana {
+  font-size: 22px;
+}
+
+.vocab-kanji {
+  font-family: var(--font-jp);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.vocab-meaning {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.vocab-note {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+.vocab-item.mode-compact .vocab-note {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vocab-item.expanded.mode-compact .vocab-note {
+  -webkit-line-clamp: unset;
+}
+
+.vocab-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+}
+
+.day-mini-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: var(--surface-subtle);
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.vocab-drawer {
+  border-top: 1px dashed var(--border-strong);
+  padding: 10px 12px 12px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.vocab-drawer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.vocab-expand-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   30-Day Map Tab
+   ========================================================================== */
+
+.map-summary-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.map-progress-bar {
+  height: 10px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.map-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--med), var(--life));
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.phase-group {
+  margin-bottom: 18px;
+}
+
+.phase-group-title {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--med);
+  padding-left: 2px;
+}
+
+.map-day-card {
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-bottom: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.map-day-card.current {
+  border-color: var(--med);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+}
+
+.map-day-card.completed {
+  background: #F6FBF8;
+  border-color: var(--done-border);
+}
+
+.map-day-card.locked {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.map-day-num {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.map-day-card.completed .map-day-num {
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.map-day-card.current .map-day-num {
+  background: var(--med);
+  color: #FFFFFF;
+}
+
+.map-day-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.map-day-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.status-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.status-badge.ready {
+  background: var(--med-soft);
+  color: var(--med);
+}
+
+.status-badge.done {
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.status-badge.soon {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+.map-day-topics {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   Settings Tab
+   ========================================================================== */
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setting-row:first-child {
+  padding-top: 2px;
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.setting-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.setting-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.voice-test-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* 空狀態 */
+.empty-state {
+  text-align: center;
+  padding: 36px 20px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+}
+
+.empty-state-icon {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+
+.empty-state-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+
+.empty-state-desc {
+  font-size: 13px;
+  margin: 0;
+}
+
+/* ==========================================================================
+   Bottom Navigation Bar (5 Tabs)
+   ========================================================================== */
+
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px);
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  transition: color 0.15s ease;
+}
+
+.nav-item.active {
+  color: var(--med);
+  font-weight: 800;
+}
+
+.nav-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 0;
+  right: calc(50% - 20px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--weak);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   Toast
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 14px);
+  left: 50%;
+  transform: translate(-50%, 16px);
+  max-width: min(440px, calc(100vw - 28px));
+  background: #0F172A;
+  color: #FFFFFF;
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 60;
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

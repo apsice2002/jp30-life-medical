@@ -1,0 +1,323 @@
+{
+  "title": "30 天日語「生活溝通＋醫療問診聽力」雙軌課綱",
+  "version": 1,
+  "phases": [
+    {
+      "phase": 1,
+      "range": "Day 1–10",
+      "name": "生存溝通與基本問診開場"
+    },
+    {
+      "phase": 2,
+      "range": "Day 11–20",
+      "name": "日常深度溝通與症狀／用藥精準聽力"
+    },
+    {
+      "phase": 3,
+      "range": "Day 21–30",
+      "name": "真實語速、口語縮約與高頻實境沉浸"
+    }
+  ],
+  "days": [
+    {
+      "day": 1,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "自我介紹與診所報到問候",
+      "lifeTopic": "名詞句（〜は〜です / じゃありません）、自我介紹與基本稱呼",
+      "medicalTopic": "診所報到、醫護稱謂（先生・看護師）與基本看診問候",
+      "file": "day01.json",
+      "available": true
+    },
+    {
+      "day": 2,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "時間起迄與症狀開始時間",
+      "lifeTopic": "時間、日期、星期與起迄（〜から〜まで）",
+      "medicalTopic": "詢問症狀「從何時開始（いつから）」與持續頻率",
+      "file": "day02.json",
+      "available": true
+    },
+    {
+      "day": 3,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "交通問路與院內科別動線",
+      "lifeTopic": "移動表現（行きます・来ます・帰ります）、場所與交通問路",
+      "medicalTopic": "院內引導、常見科別名稱（內科・家醫科・藥局）與動線",
+      "file": "day03.json",
+      "available": true
+    },
+    {
+      "day": 4,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "點餐數字聽力與身體基本部位",
+      "lifeTopic": "指示詞（これ・この）、點餐購物、數字與價格聽力",
+      "medicalTopic": "身體基本部位詞彙（頭・喉・胸・腹・腰・手足）",
+      "file": "day04.json",
+      "available": true
+    },
+    {
+      "day": 5,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "感受形容詞與基礎不適症狀",
+      "lifeTopic": "い／な形容詞表達感受與評價（高い・静か・大丈夫）",
+      "medicalTopic": "基礎不適感形容詞（痛い・痒い・だるい・苦しい・熱がある）",
+      "file": "day05.json",
+      "available": true
+    },
+    {
+      "day": 6,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "存在方位與疼痛位置・藥品劑量",
+      "lifeTopic": "存在句（あります・います）、方位詞與常用助數詞",
+      "medicalTopic": "描述疼痛確切位置（右・左・奧・周圍）與藥品劑量（錠・包・回）",
+      "file": "day06.json",
+      "available": false
+    },
+    {
+      "day": 7,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "て形請求與理學檢查指令",
+      "lifeTopic": "動詞「て形」請求（〜てください）與進行式（〜ています）",
+      "medicalTopic": "理學檢查配合指令（請坐・請深呼吸・請張嘴・量血壓）",
+      "file": "day07.json",
+      "available": false
+    },
+    {
+      "day": 8,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "許可禁止與醫囑生活注意事項",
+      "lifeTopic": "詢問許可（〜てもいいですか）與禁止（〜てはいけません）",
+      "medicalTopic": "醫囑生活注意事項（可否洗澡、飲酒、開車、劇烈運動）",
+      "file": "day08.json",
+      "available": false
+    },
+    {
+      "day": 9,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "ない形與用藥禁忌・服藥確認",
+      "lifeTopic": "動詞「ない形」、請求不做（〜ないで）與義務（〜なければ）",
+      "medicalTopic": "用藥禁忌與服藥確認（飯前飯後、切勿忘記吃藥、空腹）",
+      "file": "day09.json",
+      "available": false
+    },
+    {
+      "day": 10,
+      "phase": 1,
+      "phaseName": "生存溝通與基本問診開場",
+      "title": "救命溝通句與初診問診全流程",
+      "lifeTopic": "聽不懂時的救命溝通句、邀約（〜ましょう）與第一階段總複習",
+      "medicalTopic": "初診基本問診全流程旁聽（主訴確認＋基本資料核對）",
+      "file": "day10.json",
+      "available": false
+    },
+    {
+      "day": 11,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "た形經驗與既往病史・過敏史",
+      "lifeTopic": "動詞「た形」、經驗（〜たことがある）與動作列舉（〜たり）",
+      "medicalTopic": "既往病史、住院手術史、過敏史（アレルギー）詢問",
+      "file": "day11.json",
+      "available": false
+    },
+    {
+      "day": 12,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "普通體轉述與病患家屬口語",
+      "lifeTopic": "普通體轉換、想法（〜と思います）與轉述（〜と言いました）",
+      "medicalTopic": "聽懂病患與家屬的口語交談與主觀擔憂表達",
+      "file": "day12.json",
+      "available": false
+    },
+    {
+      "day": 13,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "委婉開場與病患主訴表達",
+      "lifeTopic": "委婉開場與說明狀況（〜んですが）、請求協助（〜ていただけませんか）",
+      "medicalTopic": "病患主訴開場（「最近一直覺得怪怪的…」「想請問一下…」）",
+      "file": "day13.json",
+      "available": false
+    },
+    {
+      "day": 14,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "可能形與日常生活功能評估",
+      "lifeTopic": "動詞「可能形」與自然感官（見える・聞こえる）",
+      "medicalTopic": "日常生活功能（ADL）評估：行走、吞嚥、如廁、視聽力",
+      "file": "day14.json",
+      "available": false
+    },
+    {
+      "day": 15,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "症狀變化與疼痛類擬態詞①",
+      "lifeTopic": "自他動詞狀態（〜ている）與遺憾完了（〜てしまいました）",
+      "medicalTopic": "症狀變化（腫起來・惡化・消退）＋擬態詞①疼痛類（ズキズキ・チクチク・キリキリ）",
+      "file": "day15.json",
+      "available": false
+    },
+    {
+      "day": 16,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "事前準備與檢查前注意事項",
+      "lifeTopic": "事前準備（〜ておきます）、存續（〜てあります）與打算（つもり）",
+      "medicalTopic": "檢查前準備事項（抽血禁食、留尿、帶健保卡與用藥手冊）",
+      "file": "day16.json",
+      "available": false
+    },
+    {
+      "day": 17,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "建議推測與醫師衛教說明",
+      "lifeTopic": "建議（〜たほうがいい）與推測（〜かもしれません・でしょう）",
+      "medicalTopic": "醫師衛教建議與可能病因的委婉說明",
+      "file": "day17.json",
+      "available": false
+    },
+    {
+      "day": 18,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "條件句實戰與紅旗警訊衛教",
+      "lifeTopic": "條件句實戰（〜たら・〜と・〜なら）",
+      "medicalTopic": "紅旗警訊衛教（「如果發高燒／呼吸困難請立刻回診」）",
+      "file": "day18.json",
+      "available": false
+    },
+    {
+      "day": 19,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "原因理由與腸胃症狀擬態詞②",
+      "lifeTopic": "原因理由（〜ので・〜て）與並列複數理由（〜し、〜し）",
+      "medicalTopic": "腸胃與飲食症狀（噁心・腹瀉・便秘・食慾）＋擬態詞②（ムカムカ・ゴロゴロ）",
+      "file": "day19.json",
+      "available": false
+    },
+    {
+      "day": 20,
+      "phase": 2,
+      "phaseName": "日常深度溝通與症狀／用藥精準聽力",
+      "title": "嘗試授受與換藥照護・團隊轉介",
+      "lifeTopic": "嘗試（〜てみます）與授受關係（〜てくれる・もらう・あげる）",
+      "medicalTopic": "換藥試用、家屬照護協助與跨專業團隊（護理師・社工）轉介",
+      "file": "day20.json",
+      "available": false
+    },
+    {
+      "day": 21,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "樣態過度與頭暈心悸擬態詞③",
+      "lifeTopic": "樣態（〜そう）與過度（〜すぎる）",
+      "medicalTopic": "睡眠、頭暈、心悸與疲勞＋擬態詞③（フラフラ・ドキドキ・ぼーっと）",
+      "file": "day21.json",
+      "available": false
+    },
+    {
+      "day": 22,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "難易改變與慢性病長期控制",
+      "lifeTopic": "難易（〜やすい・にくい）與改變狀態（〜になる・にする）",
+      "medicalTopic": "慢性病長期控制（血壓、血糖、減鹽飲食與規律運動調整）",
+      "file": "day22.json",
+      "available": false
+    },
+    {
+      "day": 23,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "剛完成傳聞與術後出院追蹤",
+      "lifeTopic": "剛完成（〜たばかり・ところ）與傳聞（普通形＋そう）",
+      "medicalTopic": "術後／出院後追蹤與轉述他院檢查結果",
+      "file": "day23.json",
+      "available": false
+    },
+    {
+      "day": 24,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "高頻基礎敬語與醫護禮貌用語",
+      "lifeTopic": "聽懂高頻基礎敬語（尊敬語與謙讓語核心 10 組）",
+      "medicalTopic": "醫護對病患與家屬的禮貌敬語（お掛けください・お大事に・いかがでしょうか）",
+      "file": "day24.json",
+      "available": false
+    },
+    {
+      "day": 25,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "口語縮約①與高齡長輩閒聊",
+      "lifeTopic": "真實口語縮約①（〜てる・〜ちゃう・〜とく）",
+      "medicalTopic": "高齡長輩口語、慢速生活閒聊與身體抱怨旁聽",
+      "file": "day25.json",
+      "available": false
+    },
+    {
+      "day": 26,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "口語縮約②與家屬居家照護溝通",
+      "lifeTopic": "真實口語縮約②（〜なきゃ・〜じゃない・助詞省略）",
+      "medicalTopic": "家屬照護壓力、居家環境安全與日常照顧困難溝通",
+      "file": "day26.json",
+      "available": false
+    },
+    {
+      "day": 27,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "職場確認回報與醫療團隊交班",
+      "lifeTopic": "職場寒暄、確認細節與回報（確認・連絡・相談）",
+      "medicalTopic": "醫療團隊交班與簡短個案討論旁聽（生命徵象與近況回報）",
+      "file": "day27.json",
+      "available": false
+    },
+    {
+      "day": 28,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "電話預約改期與臨時不適諮詢",
+      "lifeTopic": "電話預約、改期與突發狀況應對",
+      "medicalTopic": "臨時身體不適的電話諮詢與緊急聯絡應對",
+      "file": "day28.json",
+      "available": false
+    },
+    {
+      "day": 29,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "生活綜合與門診實況旁聽（上）",
+      "lifeTopic": "生活全場景大綜合（採買、郵局銀行、交通票務）",
+      "medicalTopic": "完整門診／居家訪視實況旁聽（上：開場寒暄、問診與理學檢查）",
+      "file": "day29.json",
+      "available": false
+    },
+    {
+      "day": 30,
+      "phase": 3,
+      "phaseName": "真實語速、口語縮約與高頻實境沉浸",
+      "title": "口說流暢綜合與門診實況（下）",
+      "lifeTopic": "30 天高頻口說流暢度與跨情境綜合演練",
+      "medicalTopic": "完整門診／居家訪視實況旁聽（下：病情解釋、開藥說明與下次預約）",
+      "file": "day30.json",
+      "available": false
+    }
+  ]
+}

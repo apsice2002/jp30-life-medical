@@ -1,0 +1,20 @@
+{
+  "name": "30天日語｜生活溝通＋醫療問診聽力",
+  "short_name": "JP30 聽說衝刺",
+  "description": "專為手機單手操作設計的 30 天日語生活溝通與醫療問診聽力口說衝刺網頁，支援離線語音、盲聽複習與一鍵 AI 語音對練。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F7F9",
+  "theme_color": "#0F766E",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
