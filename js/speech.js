@@ -1,11 +1,13 @@
 /**
  * Web Speech API 封裝模組
- * - 自動偵測並優先選用本機離線 ja-JP 語音（Kyoko / Otoya / Haruka 等）
- * - 避免無播放時誤呼叫 cancel()
+ * - 自動偵測並優先選用本機離線 ja-JP 語音（Kyoko / Otoya / Haruka 等），排除易無聲語音
+ * - 避免無播放時誤呼叫 cancel()；若剛 cancel 過則延遲 60ms 避開 Chromium/WebKit 吞音 bug
  * - 保留 Utterance 參照防 GC 回收
- * - 1.5 秒無聲自動切換備用語音重試
+ * - 1.5 秒無聲自動切換備用語音（必含「系統預設 ja-JP」備援）重試
  * - 支援單詞播放與連續盲聽播放（每詞 2 遍、間隔 1.5 秒）
  */
+
+export const SYSTEM_DEFAULT_VOICE_URI = '__default__';
 
 const PREFERRED_LOCAL_NAMES = [
   'kyoko',
@@ -18,8 +20,35 @@ const PREFERRED_LOCAL_NAMES = [
   'ichiro',
   'nanami',
   'keita',
-  'siri',
   '日本語',
+];
+
+// iOS/macOS 內建容易在 Web Speech API 靜音或變聲的語音清單
+const AVOID_VOICE_KEYWORDS = [
+  'siri',
+  'eddy',
+  'flo',
+  'grandma',
+  'grandpa',
+  'reed',
+  'rocko',
+  'sandy',
+  'shelley',
+  'bells',
+  'boing',
+  'bubbles',
+  'cellos',
+  'jester',
+  'organ',
+  'superstar',
+  'trinoids',
+  'whisper',
+  'wobble',
+  'zarvox',
+  'albert',
+  'bad news',
+  'good news',
+  'bahh',
 ];
 
 const activeUtterances = new Set();
@@ -27,33 +56,61 @@ let cachedVoices = [];
 let sequenceToken = 0;
 let sequenceTimer = null;
 let isSequenceRunning = false;
+let lastSpeechDebug = {
+  status: 'idle',
+  voiceName: '-',
+  reason: '',
+  totalVoices: 0,
+  jaVoices: 0,
+};
 
 export function isSpeechSupported() {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+  return (
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
+export function getLastSpeechDebug() {
+  if (isSpeechSupported()) {
+    const all = window.speechSynthesis.getVoices() || [];
+    lastSpeechDebug.totalVoices = all.length;
+    lastSpeechDebug.jaVoices = cachedVoices.length;
+  }
+  return { ...lastSpeechDebug };
 }
 
 function scoreVoice(voice) {
   let score = 0;
   const name = (voice.name || '').toLowerCase();
-  const lang = (voice.lang || '').toLowerCase();
+  const lang = (voice.lang || '').toLowerCase().replace('_', '-');
 
-  if (lang === 'ja-jp' || lang === 'ja_jp') score += 50;
+  if (lang === 'ja-jp') score += 50;
   else if (lang.startsWith('ja')) score += 30;
   else return -1;
 
-  // 強烈優先本機離線語音，避免雲端語音離線無聲
+  // 優先本機離線語音，避免雲端語音離線無聲
   if (voice.localService) score += 100;
 
   for (let i = 0; i < PREFERRED_LOCAL_NAMES.length; i++) {
     if (name.includes(PREFERRED_LOCAL_NAMES[i])) {
-      score += 40 - i * 2;
+      score += 45 - i * 2;
       break;
     }
   }
 
-  // Google 雲端語音若非本機，降權作為備用
+  // 降權 Siri 與特效語音（iOS Safari 常無聲）
+  for (const bad of AVOID_VOICE_KEYWORDS) {
+    if (name.includes(bad)) {
+      score -= 120;
+      break;
+    }
+  }
+
+  // 非本機 Google 雲端語音降權作為備用
   if (!voice.localService && name.includes('google')) {
-    score -= 10;
+    score -= 15;
   }
 
   return score;
@@ -64,11 +121,13 @@ export function getJapaneseVoices() {
   const all = window.speechSynthesis.getVoices() || [];
   const ja = all
     .map((v) => ({ voice: v, score: scoreVoice(v) }))
-    .filter((item) => item.score >= 0)
+    .filter((item) => item.score >= -1000 && (item.voice.lang || '').toLowerCase().startsWith('ja'))
     .sort((a, b) => b.score - a.score)
     .map((item) => item.voice);
 
   cachedVoices = ja;
+  lastSpeechDebug.totalVoices = all.length;
+  lastSpeechDebug.jaVoices = ja.length;
   return ja;
 }
 
@@ -84,16 +143,32 @@ export function initVoices(onVoicesReady) {
   if ('onvoiceschanged' in window.speechSynthesis) {
     window.speechSynthesis.onvoiceschanged = refresh;
   }
+  // 部分手機瀏覽器初次開啟不會觸發 voiceschanged，補做一次延遲掃描
+  setTimeout(refresh, 400);
 }
 
 function resolveVoiceCandidates(preferredURI) {
-  const voices = cachedVoices.length > 0 ? cachedVoices : getJapaneseVoices();
+  const voices = getJapaneseVoices();
   const candidates = [];
+
+  if (preferredURI === SYSTEM_DEFAULT_VOICE_URI) {
+    candidates.push(null);
+    if (voices[0]) candidates.push(voices[0]);
+    if (voices[1]) candidates.push(voices[1]);
+    return candidates;
+  }
 
   if (preferredURI) {
     const manual = voices.find((v) => v.voiceURI === preferredURI);
     if (manual) candidates.push(manual);
   }
+
+  if (voices[0] && !candidates.includes(voices[0])) {
+    candidates.push(voices[0]);
+  }
+
+  // 把「系統預設 ja-JP（不指定 voice）」放在第 2 順位，確保在 3 次嘗試內一定會試到
+  candidates.push(null);
 
   for (const v of voices) {
     if (!candidates.includes(v)) {
@@ -101,17 +176,21 @@ function resolveVoiceCandidates(preferredURI) {
     }
   }
 
-  // 最後一個備援：不指定 voice，由系統自行決定 ja-JP
-  candidates.push(null);
   return candidates;
 }
 
 function safeCancel() {
-  if (!isSpeechSupported()) return;
+  if (!isSpeechSupported()) return false;
   const synth = window.speechSynthesis;
   if (synth.speaking || synth.pending) {
     synth.cancel();
+    return true;
   }
+  return false;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
@@ -123,12 +202,15 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
 
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'ja-JP';
+    utterance.lang = voice && voice.lang ? voice.lang : 'ja-JP';
     utterance.rate = rate || 1.0;
     utterance.pitch = 1.0;
+    utterance.volume = 1.0;
     if (voice) {
       utterance.voice = voice;
     }
+
+    const voiceLabel = voice ? `${voice.name} (${voice.lang})` : '系統預設 ja-JP';
 
     // 保留參照防 GC 回收
     activeUtterances.add(utterance);
@@ -149,6 +231,12 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
       if (settled) return;
       settled = true;
       cleanup();
+      lastSpeechDebug = {
+        ...lastSpeechDebug,
+        status: result.ok ? 'ok' : 'error',
+        voiceName: voiceLabel,
+        reason: result.reason || '',
+      };
       resolve(result);
     };
 
@@ -161,15 +249,15 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
     };
 
     utterance.onend = () => {
-      finish({ ok: true, voice });
+      finish({ ok: true, voice, voiceLabel });
     };
 
     utterance.onerror = (event) => {
       const err = event?.error || 'unknown';
       if (err === 'canceled' || err === 'interrupted') {
-        finish({ ok: false, reason: 'canceled' });
+        finish({ ok: false, reason: 'canceled', voiceLabel });
       } else {
-        finish({ ok: false, reason: err });
+        finish({ ok: false, reason: err, voiceLabel });
       }
     };
 
@@ -177,7 +265,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
     watchdog = setTimeout(() => {
       if (!started && !settled) {
         safeCancel();
-        finish({ ok: false, reason: 'timeout' });
+        finish({ ok: false, reason: 'timeout', voiceLabel });
       }
     }, timeoutMs);
 
@@ -187,7 +275,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
       }
       synth.speak(utterance);
     } catch {
-      finish({ ok: false, reason: 'exception' });
+      finish({ ok: false, reason: 'exception', voiceLabel });
     }
   });
 }
@@ -198,17 +286,23 @@ export async function speakText(text, options = {}) {
     return { ok: false, reason: 'unsupported' };
   }
 
-  // 若正在播放其他單句，僅在 speaking/pending 時才 cancel
-  safeCancel();
+  // 若正在播放其他單句，僅在 speaking/pending 時才 cancel，並短暫避開瀏覽器 cancel 吞音競爭條件
+  const didCancel = safeCancel();
+  if (didCancel) {
+    await delay(60);
+  }
 
   const candidates = resolveVoiceCandidates(voiceURI);
   if (typeof onStart === 'function') onStart();
 
-  // 最多嘗試 3 個候選語音（含系統預設）
+  // 最多嘗試 3 個候選語音（必含系統預設 ja-JP）
   const maxAttempts = Math.min(candidates.length, 3);
   let lastResult = { ok: false, reason: 'no_voice' };
 
   for (let i = 0; i < maxAttempts; i++) {
+    if (i > 0) {
+      await delay(60);
+    }
     const res = await speakOnceWithCandidate(text, rate, candidates[i], 1500);
     lastResult = res;
     if (res.ok || res.reason === 'canceled') {

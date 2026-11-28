@@ -10,9 +10,11 @@ import {
   resetState,
 } from './storage.js';
 import {
+  SYSTEM_DEFAULT_VOICE_URI,
   isSpeechSupported,
   initVoices,
   getJapaneseVoices,
+  getLastSpeechDebug,
   speakText,
   stopSpeech,
   playVocabSequence,
@@ -228,7 +230,7 @@ function updateBlindPlayButtons() {
 
 async function handleSpeakSingle(text, triggerBtn) {
   if (!isSpeechSupported()) {
-    showToast('此瀏覽器不支援語音合成，建議改用 Safari / Chrome 開啟');
+    showToast('此瀏覽器不支援語音合成，請改用 Safari 或 Chrome 開啟', 4000);
     return;
   }
   if (isSequenceActive()) {
@@ -240,8 +242,14 @@ async function handleSpeakSingle(text, triggerBtn) {
     voiceURI: appState.user.settings.voiceURI,
   });
   if (triggerBtn) triggerBtn.classList.remove('speaking');
+  if (appState.activeTab === 'settings') {
+    renderSettingsTab();
+  }
   if (!res.ok && res.reason !== 'canceled') {
-    showToast('語音播放失敗，可到「設定備份」切換本機日語語音試聽');
+    showToast(
+      `語音無聲（${res.reason || 'unknown'}）：請確認手機未開靜音鍵、使用 Safari/Chrome 開啟，或到「設定備份」切換語音試聽`,
+      4500
+    );
   }
 }
 
@@ -838,14 +846,23 @@ function renderSettingsTab() {
   const currentURI = appState.user.settings.voiceURI;
   const showKanji = appState.user.settings.showKanji;
   const rate = appState.user.settings.speechRate;
+  const debug = getLastSpeechDebug();
 
   const voiceOptions = [
     `<option value="" ${!currentURI ? 'selected' : ''}>自動優先（本機離線 ja-JP 語音）</option>`,
+    `<option value="${SYSTEM_DEFAULT_VOICE_URI}" ${currentURI === SYSTEM_DEFAULT_VOICE_URI ? 'selected' : ''}>系統預設 ja-JP（不指定語音，手機無聲時優先試這個）</option>`,
     ...voices.map((v) => {
       const localTag = v.localService ? '【本機離線】' : '【雲端】';
       return `<option value="${escapeHtml(v.voiceURI)}" ${currentURI === v.voiceURI ? 'selected' : ''}>${localTag} ${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
     }),
   ].join('');
+
+  const debugLine =
+    debug.status === 'ok'
+      ? `最近播放：✅ 成功（${escapeHtml(debug.voiceName)}）`
+      : debug.status === 'error'
+        ? `最近播放：⚠️ 失敗（${escapeHtml(debug.voiceName)}｜原因：${escapeHtml(debug.reason)}）`
+        : '最近播放：尚未測試';
 
   elMain.innerHTML = `
     <section class="section-block">
@@ -874,12 +891,18 @@ function renderSettingsTab() {
         <div class="voice-test-row">
           <div>
             <div class="setting-label">日語語音引擎（Web Speech API）</div>
-            <div class="setting-hint">已偵測到 ${voices.length} 個日語語音；系統會自動避開無聲雲端語音並於 1.5 秒無聲時自動切換重試。</div>
+            <div class="setting-hint">已偵測到 ${voices.length} 個日語語音（系統共 ${debug.totalVoices} 個語音）。${debugLine}</div>
           </div>
           <select id="settings-voice-select" class="select-input" aria-label="選擇日語語音引擎">
             ${voiceOptions}
           </select>
-          <button type="button" class="btn btn-primary" data-action="test-voice">🔊 試聽目前語音（こんにちは、今日はどうされましたか？）</button>
+          <div class="backup-actions" style="margin-top:2px;">
+            <button type="button" class="btn btn-primary" data-action="test-voice">🔊 試聽日語語音</button>
+            <button type="button" class="btn btn-secondary" data-action="reload-voices">🔄 重新偵測語音</button>
+          </div>
+          <div class="setting-hint">
+            💡 手機無聲排查：① iPhone 請關閉側邊靜音鍵並用 <strong>Safari</strong> 開啟（勿用 LINE 內建瀏覽器）；② 試著把上方選單改選「系統預設 ja-JP」或本機 Kyoko / Haruka；③ Android 請至系統「文字轉語音」確認已下載日語語音包。
+          </div>
         </div>
       </div>
     </section>
@@ -1026,7 +1049,7 @@ elMain.addEventListener('click', async (e) => {
     const source = actionEl.dataset.source;
     let items = [];
     if (source === 'today') {
-      const dayData = await loadDayData(appState.user.currentDay);
+      const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
       items = dayData ? dayData.vocab : [];
     } else if (source === 'vocab') {
       items = getFilteredVocabList();
@@ -1135,6 +1158,14 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'test-voice') {
     handleSpeakSingle('こんにちは、今日はどうされましたか？', actionEl);
+    return;
+  }
+
+  if (action === 'reload-voices') {
+    const voices = getJapaneseVoices();
+    appState.availableVoices = voices;
+    renderSettingsTab();
+    showToast(`已重新掃描：偵測到 ${voices.length} 個日語語音`);
     return;
   }
 
