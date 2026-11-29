@@ -1818,12 +1818,60 @@ async function openPrintWeakModal() {
     showMeaning: true,
     mono: false,
     autoFill: false,
+    printedOnce: false,
+    appliedBatchGreen: false,
     baseWeak,
     fillerWords,
   };
 
   renderPrintWeakModal();
   elModalRoot.classList.remove('hidden');
+}
+
+function applyPrintBatchGreenPoints() {
+  const pm = appState.printModal;
+  if (!pm || pm.appliedBatchGreen || pm.baseWeak.length === 0) return;
+
+  let updatedCount = 0;
+  let masteredCount = 0;
+  let xpEarned = 0;
+
+  for (const item of pm.baseWeak) {
+    const idx = appState.user.weakVocabIds.indexOf(item.id);
+    if (idx < 0) continue;
+
+    updatedCount += 1;
+    const nextHits = (appState.user.weakProgress[item.id] || 0) + 1;
+    if (nextHits >= 3) {
+      appState.user.weakVocabIds.splice(idx, 1);
+      delete appState.user.weakProgress[item.id];
+      appState.user.xp += 15;
+      masteredCount += 1;
+      xpEarned += 15;
+      item._hits = 3;
+    } else {
+      appState.user.weakProgress[item.id] = nextHits;
+      item._hits = nextHits;
+    }
+  }
+
+  pm.appliedBatchGreen = true;
+
+  if (updatedCount > 0) {
+    touchActivityAndNotify();
+    persistUser();
+  }
+
+  renderPrintWeakModal();
+
+  if (masteredCount > 0) {
+    showToast(
+      `已為 ${updatedCount} 個單字綠點 +1！（其中 ${masteredCount} 個已完全掌握，獲得 +${xpEarned} XP 🎉）`,
+      4200
+    );
+  } else {
+    showToast(`已為 ${updatedCount} 個單字綠點 +1！`, 3000);
+  }
 }
 
 function renderPrintWeakModal() {
@@ -1841,7 +1889,13 @@ function renderPrintWeakModal() {
     elPrintSheetRoot.innerHTML = sheetHtml;
   }
 
-  const needsFillOption = pm.baseWeak.length < 16;
+  const weakCount = pm.baseWeak.length;
+  const needsFillOption = weakCount < 16;
+  const confirmDisabled = pm.appliedBatchGreen || weakCount === 0;
+  const confirmHighlight = pm.printedOnce && !pm.appliedBatchGreen && weakCount > 0;
+  const confirmLabel = pm.appliedBatchGreen
+    ? '✔ 已套用綠點 +1'
+    : `✅ 已印出（這 ${weakCount} 個弱點詞綠點 +1）`;
 
   elModalRoot.innerHTML = `
     <div class="modal-sheet modal-print">
@@ -1866,13 +1920,20 @@ function renderPrintWeakModal() {
             ? `
           <label class="print-fill-row">
             <input type="checkbox" id="print-autofill-checkbox" data-modal-action="print-toggle-fill" ${pm.autoFill ? 'checked' : ''} />
-            <span>不足 16 詞（目前 ${pm.baseWeak.length} 詞），自動從近期已學天數隨機補滿</span>
+            <span>不足 16 詞（目前 ${weakCount} 詞），自動從近期已學天數隨機補滿</span>
           </label>
         `
             : ''
         }
         <div class="print-actions-row">
-          <button type="button" class="btn btn-primary" style="flex:1;" data-modal-action="print-now">🖨️ 立即列印 / 存成 PDF</button>
+          <button type="button" class="btn btn-primary" style="flex:1 1 160px;" data-modal-action="print-now">🖨️ 立即列印 / 存成 PDF</button>
+          <button
+            type="button"
+            class="btn btn-print-confirm ${confirmHighlight ? 'highlight' : ''} ${pm.appliedBatchGreen ? 'applied' : ''}"
+            style="flex:1 1 200px;"
+            data-modal-action="print-apply-green"
+            ${confirmDisabled ? 'disabled' : ''}
+          >${confirmLabel}</button>
           <button type="button" class="btn btn-secondary" data-modal-action="close">關閉</button>
         </div>
       </div>
@@ -2025,7 +2086,22 @@ elModalRoot.addEventListener('click', async (e) => {
   }
 
   if (act === 'print-now' && appState.printModal) {
+    appState.printModal.printedOnce = true;
+    renderPrintWeakModal();
     window.print();
+    return;
+  }
+
+  if (act === 'print-apply-green' && appState.printModal) {
+    applyPrintBatchGreenPoints();
+  }
+});
+
+// 監聽列印對話框關閉後高亮提醒使用者確認「已印出（綠點 +1）」
+window.addEventListener('afterprint', () => {
+  if (appState.activeModal === 'print' && appState.printModal && !appState.printModal.appliedBatchGreen) {
+    appState.printModal.printedOnce = true;
+    renderPrintWeakModal();
   }
 });
 

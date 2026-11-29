@@ -2526,3 +2526,39 @@ a {
     margin-top: 0.6mm !important;
   }
 }
+
+
+/* 列印後「已印出（綠點 +1）」確認與高亮提醒按鈕 */
+.print-actions-row {
+  flex-wrap: wrap;
+}
+
+.btn-print-confirm {
+  background: var(--done-soft);
+  color: var(--done);
+  border: 1.5px solid var(--done-border);
+}
+
+.btn-print-confirm.highlight {
+  background: var(--done);
+  color: #FFFFFF;
+  border-color: var(--done);
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.25);
+  animation: confirmPulse 1.4s ease-in-out infinite;
+}
+
+.btn-print-confirm:disabled,
+.btn-print-confirm.applied {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border-color: var(--border);
+  box-shadow: none;
+  animation: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@keyframes confirmPulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.28); }
+  50% { box-shadow: 0 0 0 6px rgba(21, 128, 61, 0.12); }
+}
