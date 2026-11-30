@@ -51,13 +51,16 @@
         </div>
       </div>
 
-      <!-- 連續盲聽狀態條（播放時顯示） -->
+      <!-- 連續盲聽狀態條（縮小背景播放時顯示） -->
       <div class="player-banner hidden" id="player-banner" role="status" aria-live="polite">
         <div class="player-banner-info">
           <span class="pulse-dot" aria-hidden="true"></span>
           <span id="player-banner-text">盲聽播放中…</span>
         </div>
-        <button type="button" class="btn-stop-banner" id="btn-stop-banner">停止</button>
+        <div class="player-banner-actions">
+          <button type="button" class="btn-expand-banner" id="btn-expand-banner">📺 大字</button>
+          <button type="button" class="btn-stop-banner" id="btn-stop-banner">停止</button>
+        </div>
       </div>
     </header>
 

@@ -343,17 +343,154 @@ function waitMs(ms, token) {
   });
 }
 
+const PREFERRED_ZH_NAMES = ['meijia', 'yating', 'hanhan', 'zhiwei', 'hsiaoyu', 'hsiaochen', 'tingting', '中文', '台灣'];
+
+function scoreChineseVoice(voice) {
+  let score = 0;
+  const name = (voice.name || '').toLowerCase();
+  const lang = (voice.lang || '').toLowerCase().replace('_', '-');
+
+  if (lang === 'zh-tw' || lang === 'zh-hant-tw') score += 80;
+  else if (lang.startsWith('zh-hant') || lang === 'zh-hk') score += 55;
+  else if (lang.startsWith('zh')) score += 35;
+  else return -1;
+
+  if (voice.localService) score += 100;
+
+  for (let i = 0; i < PREFERRED_ZH_NAMES.length; i++) {
+    if (name.includes(PREFERRED_ZH_NAMES[i])) {
+      score += 40 - i * 2;
+      break;
+    }
+  }
+
+  for (const bad of AVOID_VOICE_KEYWORDS) {
+    if (name.includes(bad)) {
+      score -= 120;
+      break;
+    }
+  }
+
+  return score;
+}
+
+function getChineseVoiceCandidates() {
+  if (!isSpeechSupported()) return [null];
+  const all = window.speechSynthesis.getVoices() || [];
+  const zh = all
+    .map((v) => ({ voice: v, score: scoreChineseVoice(v) }))
+    .filter((item) => item.score >= -1000 && (item.voice.lang || '').toLowerCase().startsWith('zh'))
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.voice);
+
+  const candidates = [];
+  if (zh[0]) candidates.push(zh[0]);
+  candidates.push(null); // 系統預設 zh-TW 備援
+  if (zh[1]) candidates.push(zh[1]);
+  return candidates;
+}
+
+function prepareChineseForSpeech(rawText) {
+  return String(rawText || '')
+    .replace(/[／/]/g, '、')
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .trim();
+}
+
+function speakChineseOnce(text, rate, voice, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    if (!isSpeechSupported()) {
+      resolve({ ok: false, reason: 'unsupported' });
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const utterance = new SpeechSynthesisUtterance(prepareChineseForSpeech(text));
+    utterance.lang = voice && voice.lang ? voice.lang : 'zh-TW';
+    utterance.rate = Math.min(1.05, Math.max(0.85, rate || 1.0));
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
+    if (voice) utterance.voice = voice;
+
+    activeUtterances.add(utterance);
+    let started = false;
+    let settled = false;
+    let watchdog = null;
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (watchdog) {
+        clearTimeout(watchdog);
+        watchdog = null;
+      }
+      activeUtterances.delete(utterance);
+      resolve(result);
+    };
+
+    utterance.onstart = () => {
+      started = true;
+      if (watchdog) {
+        clearTimeout(watchdog);
+        watchdog = null;
+      }
+    };
+    utterance.onend = () => finish({ ok: true });
+    utterance.onerror = (event) => {
+      const err = event?.error || 'unknown';
+      finish({ ok: false, reason: err === 'canceled' || err === 'interrupted' ? 'canceled' : err });
+    };
+
+    watchdog = setTimeout(() => {
+      if (!started && !settled) {
+        safeCancel();
+        finish({ ok: false, reason: 'timeout' });
+      }
+    }, timeoutMs);
+
+    try {
+      if (synth.paused) synth.resume();
+      synth.speak(utterance);
+    } catch {
+      finish({ ok: false, reason: 'exception' });
+    }
+  });
+}
+
+export async function speakChineseText(text, options = {}) {
+  const { rate = 1.0 } = options;
+  if (!text || !isSpeechSupported()) {
+    return { ok: false, reason: 'unsupported' };
+  }
+  const didCancel = safeCancel();
+  if (didCancel) await delay(60);
+
+  const candidates = getChineseVoiceCandidates();
+  let lastResult = { ok: false, reason: 'no_voice' };
+  for (let i = 0; i < Math.min(candidates.length, 3); i++) {
+    if (i > 0) await delay(60);
+    const res = await speakChineseOnce(text, rate, candidates[i], 1500);
+    lastResult = res;
+    if (res.ok || res.reason === 'canceled') break;
+  }
+  return lastResult;
+}
+
 /**
- * 連續盲聽播放（預設每詞 2 遍，詞與詞間隔 1.5 秒）
+ * 連續盲聽播放
+ * - mode: 'ja2'（日文 2 遍）| 'ja_zh'（日文 1 遍 → 中文 1 遍）
+ * - 支援 startIndex 與 onPhaseChange('ja' | 'zh')
  */
 export async function playVocabSequence(items, options = {}) {
   const {
     rate = 1.0,
     voiceURI = '',
+    mode = 'ja2',
+    startIndex = 0,
     repeats = 2,
     repeatGapMs = 650,
     intervalMs = 1500,
     onItemStart,
+    onPhaseChange,
     onComplete,
     onStop,
   } = options;
@@ -367,27 +504,54 @@ export async function playVocabSequence(items, options = {}) {
 
   const myToken = ++sequenceToken;
   isSequenceRunning = true;
+  const safeStart = Math.max(0, Math.min(startIndex, items.length - 1));
 
-  for (let i = 0; i < items.length; i++) {
+  for (let i = safeStart; i < items.length; i++) {
     if (myToken !== sequenceToken) break;
     const item = items[i];
     if (typeof onItemStart === 'function') {
       onItemStart(item, i, items.length);
     }
 
-    for (let r = 0; r < repeats; r++) {
+    if (mode === 'ja_zh') {
+      // 唸一遍日文，再唸一遍中文
+      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length);
+      const resJa = await speakText(item.kana, { rate, voiceURI });
       if (myToken !== sequenceToken) break;
-      const res = await speakText(item.kana, { rate, voiceURI });
-      if (myToken !== sequenceToken) break;
-      if (!res.ok && res.reason === 'canceled') {
+      if (!resJa.ok && resJa.reason === 'canceled') {
         isSequenceRunning = false;
         if (typeof onStop === 'function') onStop();
         return;
       }
 
-      if (r < repeats - 1) {
-        const cont = await waitMs(repeatGapMs, myToken);
-        if (!cont) break;
+      const contMid = await waitMs(550, myToken);
+      if (!contMid) break;
+
+      if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length);
+      const resZh = await speakChineseText(item.meaning, { rate });
+      if (myToken !== sequenceToken) break;
+      if (!resZh.ok && resZh.reason === 'canceled') {
+        isSequenceRunning = false;
+        if (typeof onStop === 'function') onStop();
+        return;
+      }
+    } else {
+      // 經典模式：日文唸 2 遍
+      for (let r = 0; r < repeats; r++) {
+        if (myToken !== sequenceToken) break;
+        if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length);
+        const res = await speakText(item.kana, { rate, voiceURI });
+        if (myToken !== sequenceToken) break;
+        if (!res.ok && res.reason === 'canceled') {
+          isSequenceRunning = false;
+          if (typeof onStop === 'function') onStop();
+          return;
+        }
+
+        if (r < repeats - 1) {
+          const cont = await waitMs(repeatGapMs, myToken);
+          if (!cont) break;
+        }
       }
     }
 

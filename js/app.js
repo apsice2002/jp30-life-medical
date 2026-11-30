@@ -66,10 +66,12 @@ const appState = {
   sessionPlayedMed: new Set(),
 
   // Modal 狀態
-  activeModal: null, // null | 'bag' | 'quiz' | 'chest' | 'print'
+  activeModal: null, // null | 'bag' | 'quiz' | 'chest' | 'print' | 'fullscreen-player'
   quiz: null, // { mode: 'daily'|'weak', questions, index, score, combo, maxCombo, answered, selectedIdx, masteredWords, timerId, timeLeft }
   chestReward: null, // { reward, opened }
   printModal: null, // { showKanji, showMeaning, mono, autoFill, fillerWords }
+  blindPlayer: null, // { rawItems, playlist, index, phase, paused }
+  wakeLockSentinel: null,
 };
 
 // DOM References
@@ -84,6 +86,7 @@ const elHeaderProgressText = document.getElementById('header-progress-text');
 const elHeaderProgressFill = document.getElementById('header-progress-fill');
 const elPlayerBanner = document.getElementById('player-banner');
 const elPlayerBannerText = document.getElementById('player-banner-text');
+const elBtnExpandBanner = document.getElementById('btn-expand-banner');
 const elBtnStopBanner = document.getElementById('btn-stop-banner');
 const elMain = document.getElementById('main-content');
 const elBottomNav = document.getElementById('bottom-nav');
@@ -311,10 +314,48 @@ function toggleDayCheckin(dayNum) {
    語音控制
    ========================================================================== */
 
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !appState.wakeLockSentinel) {
+      appState.wakeLockSentinel = await navigator.wakeLock.request('screen');
+      appState.wakeLockSentinel.addEventListener('release', () => {
+        appState.wakeLockSentinel = null;
+      });
+    }
+  } catch {
+    // 瀏覽器不支援或省電模式略過
+  }
+}
+
+function releaseWakeLock() {
+  try {
+    if (appState.wakeLockSentinel) {
+      appState.wakeLockSentinel.release();
+      appState.wakeLockSentinel = null;
+    }
+  } catch {
+    appState.wakeLockSentinel = null;
+  }
+}
+
+function shuffleItems(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function stopBlindPlayback() {
   stopSpeech();
+  releaseWakeLock();
   appState.playingVocabId = null;
+  appState.blindPlayer = null;
   elPlayerBanner.classList.add('hidden');
+  if (appState.activeModal === 'fullscreen-player') {
+    closeModal();
+  }
   updatePlayingHighlight();
   updateBlindPlayButtons();
 }
@@ -333,7 +374,7 @@ function updatePlayingHighlight() {
 }
 
 function updateBlindPlayButtons() {
-  const active = isSequenceActive();
+  const active = isSequenceActive() || Boolean(appState.blindPlayer && !appState.blindPlayer.paused);
   document.querySelectorAll('[data-action="blind-play"]').forEach((btn) => {
     btn.classList.toggle('playing', active);
     const defaultText = btn.dataset.defaultLabel || '▶ 本頁連續盲聽';
@@ -380,6 +421,145 @@ async function handleSpeakSingle(text, triggerBtn, { rateOverride = null, vocabM
   }
 }
 
+function openFullscreenPlayerModal() {
+  if (!appState.blindPlayer) return;
+  appState.activeModal = 'fullscreen-player';
+  renderFullscreenPlayerModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderFullscreenPlayerModal() {
+  const bp = appState.blindPlayer;
+  if (!bp || bp.playlist.length === 0) return;
+
+  const item = bp.playlist[bp.index] || bp.playlist[0];
+  const total = bp.playlist.length;
+  const showKanji = appState.user.settings.showKanji;
+  const rate = appState.user.settings.speechRate;
+  const mode = appState.user.settings.blindMode || 'ja2';
+  const shuffle = Boolean(appState.user.settings.blindShuffle);
+  const flagged = isWeakVocab(item.id);
+  const isMed = item.track === 'medical';
+  const hasKanji = showKanji && item.kanji && item.kanji !== item.kana;
+
+  const phaseText = bp.paused
+    ? '⏸ 已暫停播放'
+    : bp.phase === 'zh'
+      ? '🗣️ 正在朗讀中文意思…'
+      : '🔊 正在朗讀日語發音…';
+  const phaseCls = bp.paused ? '' : bp.phase === 'zh' ? 'zh' : 'ja';
+
+  elModalRoot.innerHTML = `
+    <div class="fullscreen-player" role="region" aria-label="全螢幕大字聽力播放器">
+      <div>
+        <div class="fs-top">
+          <div class="fs-progress-group">
+            <span class="fs-counter">${bp.index + 1} / ${total}</span>
+            <span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>
+          </div>
+          <div class="fs-top-actions">
+            <button type="button" class="fs-mini-btn" data-modal-action="fs-minimize">縮小</button>
+            <button type="button" class="fs-mini-btn close" data-modal-action="fs-close">✕ 結束</button>
+          </div>
+        </div>
+
+        <div class="fs-options-bar">
+          <button type="button" class="fs-opt-chip ${mode === 'ja_zh' ? 'active' : ''}" data-modal-action="fs-toggle-mode">
+            ${mode === 'ja_zh' ? '🌐 日文→中文' : '🔁 日文 2 遍'}
+          </button>
+          <button type="button" class="fs-opt-chip ${shuffle ? 'active' : ''}" data-modal-action="fs-toggle-shuffle">
+            ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
+          </button>
+          <button type="button" class="fs-opt-chip ${showKanji ? 'active' : ''}" data-modal-action="fs-toggle-kanji">
+            ${showKanji ? '顯示漢字' : '純假名'}
+          </button>
+          <button type="button" class="fs-opt-chip ${rate === 0.75 ? 'active' : ''}" data-modal-action="fs-toggle-rate">
+            ${rate === 0.75 ? '🐢 0.75x' : '⏱ 1.0x'}
+          </button>
+        </div>
+      </div>
+
+      <div class="fs-stage">
+        <div class="fs-phase-badge ${phaseCls}">${phaseText}</div>
+        <div class="fs-kana ${!bp.paused && bp.phase === 'ja' ? 'speaking-ja' : ''}">${escapeHtml(item.kana)}</div>
+        ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
+        <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(item.meaning)}</div>
+        <div class="fs-note">${escapeHtml(item.note)}</div>
+      </div>
+
+      <div class="fs-controls">
+        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-prev" aria-label="上一個單字">⏮</button>
+        <button type="button" class="fs-ctrl-btn primary" data-modal-action="fs-toggle-pause" aria-label="${bp.paused ? '繼續播放' : '暫停播放'}">
+          ${bp.paused ? '▶' : '⏸'}
+        </button>
+        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一個單字">⏭</button>
+        <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>
+      </div>
+    </div>
+  `;
+}
+
+function runBlindPlaybackFrom(startIndex) {
+  const bp = appState.blindPlayer;
+  if (!bp || bp.playlist.length === 0) return;
+
+  bp.paused = false;
+  bp.index = Math.max(0, Math.min(startIndex, bp.playlist.length - 1));
+  bp.phase = 'ja';
+  elPlayerBanner.classList.remove('hidden');
+  updateBlindPlayButtons();
+  requestWakeLock();
+
+  if (appState.activeModal === 'fullscreen-player') {
+    renderFullscreenPlayerModal();
+  }
+
+  playVocabSequence(bp.playlist, {
+    rate: appState.user.settings.speechRate,
+    voiceURI: appState.user.settings.voiceURI,
+    mode: appState.user.settings.blindMode || 'ja2',
+    startIndex: bp.index,
+    repeats: 2,
+    intervalMs: 1450,
+    onItemStart: (item, index, total) => {
+      if (!appState.blindPlayer) return;
+      appState.blindPlayer.index = index;
+      appState.playingVocabId = item.id;
+      const modeTag = appState.user.settings.blindMode === 'ja_zh' ? '日→中' : '日×2';
+      elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${item.kana} — ${item.meaning}`;
+      updatePlayingHighlight();
+      updateBlindPlayButtons();
+      if (appState.activeModal === 'fullscreen-player') {
+        renderFullscreenPlayerModal();
+      }
+    },
+    onPhaseChange: (phase) => {
+      if (!appState.blindPlayer) return;
+      appState.blindPlayer.phase = phase;
+      if (appState.activeModal === 'fullscreen-player') {
+        renderFullscreenPlayerModal();
+      }
+    },
+    onComplete: () => {
+      releaseWakeLock();
+      appState.playingVocabId = null;
+      if (appState.blindPlayer) {
+        appState.blindPlayer.paused = true;
+      }
+      elPlayerBanner.classList.add('hidden');
+      updatePlayingHighlight();
+      updateBlindPlayButtons();
+      if (appState.activeModal === 'fullscreen-player') {
+        renderFullscreenPlayerModal();
+      }
+      showToast('本輪連續聽力播放完畢 🎧');
+    },
+    onStop: () => {
+      updateBlindPlayButtons();
+    },
+  });
+}
+
 function startBlindPlayback(items) {
   if (!isSpeechSupported()) {
     showToast('此瀏覽器不支援語音合成');
@@ -394,34 +574,17 @@ function startBlindPlayback(items) {
     return;
   }
 
-  elPlayerBanner.classList.remove('hidden');
-  updateBlindPlayButtons();
+  const playlist = appState.user.settings.blindShuffle ? shuffleItems(items) : [...items];
+  appState.blindPlayer = {
+    rawItems: [...items],
+    playlist,
+    index: 0,
+    phase: 'ja',
+    paused: false,
+  };
 
-  playVocabSequence(items, {
-    rate: appState.user.settings.speechRate,
-    voiceURI: appState.user.settings.voiceURI,
-    repeats: 2,
-    intervalMs: 1500,
-    onItemStart: (item, index, total) => {
-      appState.playingVocabId = item.id;
-      elPlayerBannerText.textContent = `盲聽 (${index + 1}/${total})：${item.kana} — ${item.meaning}`;
-      updatePlayingHighlight();
-      updateBlindPlayButtons();
-    },
-    onComplete: () => {
-      appState.playingVocabId = null;
-      elPlayerBanner.classList.add('hidden');
-      updatePlayingHighlight();
-      updateBlindPlayButtons();
-      showToast('本輪連續盲聽播放完畢 🎧');
-    },
-    onStop: () => {
-      appState.playingVocabId = null;
-      elPlayerBanner.classList.add('hidden');
-      updatePlayingHighlight();
-      updateBlindPlayButtons();
-    },
-  });
+  openFullscreenPlayerModal();
+  runBlindPlaybackFrom(0);
 }
 
 /* ==========================================================================
@@ -1967,6 +2130,12 @@ elBtnToggleRate.addEventListener('click', () => {
   showToast(`語速已切換為 ${appState.user.settings.speechRate === 0.75 ? '0.75x 慢速' : '1.0x 正常'}`);
 });
 
+elBtnExpandBanner.addEventListener('click', () => {
+  if (appState.blindPlayer) {
+    openFullscreenPlayerModal();
+  }
+});
+
 elBtnStopBanner.addEventListener('click', () => {
   stopBlindPlayback();
 });
@@ -1984,6 +2153,7 @@ elBottomNav.addEventListener('click', (e) => {
 // Modal 事件委派
 elModalRoot.addEventListener('click', async (e) => {
   if (e.target === elModalRoot) {
+    if (appState.activeModal === 'fullscreen-player') return;
     closeModal();
     await renderCurrentTab();
     return;
@@ -1996,6 +2166,106 @@ elModalRoot.addEventListener('click', async (e) => {
   if (act === 'close' || act === 'close-quiz' || act === 'close-chest') {
     closeModal();
     await renderCurrentTab();
+    return;
+  }
+
+  // 全螢幕大字聽力播放器操作
+  if (act === 'fs-minimize') {
+    closeModal();
+    return;
+  }
+
+  if (act === 'fs-close') {
+    stopBlindPlayback();
+    await renderCurrentTab();
+    return;
+  }
+
+  if (act === 'fs-toggle-mode' && appState.blindPlayer) {
+    appState.user.settings.blindMode =
+      appState.user.settings.blindMode === 'ja_zh' ? 'ja2' : 'ja_zh';
+    persistUser();
+    const curIdx = appState.blindPlayer.index;
+    if (!appState.blindPlayer.paused) {
+      runBlindPlaybackFrom(curIdx);
+    } else {
+      renderFullscreenPlayerModal();
+    }
+    showToast(
+      appState.user.settings.blindMode === 'ja_zh'
+        ? '已切換：日文 1 遍 → 中文 1 遍'
+        : '已切換：日文 2 遍'
+    );
+    return;
+  }
+
+  if (act === 'fs-toggle-shuffle' && appState.blindPlayer) {
+    appState.user.settings.blindShuffle = !appState.user.settings.blindShuffle;
+    persistUser();
+    appState.blindPlayer.playlist = appState.user.settings.blindShuffle
+      ? shuffleItems(appState.blindPlayer.rawItems)
+      : [...appState.blindPlayer.rawItems];
+    appState.blindPlayer.index = 0;
+    if (!appState.blindPlayer.paused) {
+      runBlindPlaybackFrom(0);
+    } else {
+      renderFullscreenPlayerModal();
+    }
+    showToast(appState.user.settings.blindShuffle ? '已切換：🔀 隨機順序播放' : '已切換：➡️ 依序播放');
+    return;
+  }
+
+  if (act === 'fs-toggle-kanji' && appState.blindPlayer) {
+    appState.user.settings.showKanji = !appState.user.settings.showKanji;
+    persistUser();
+    renderFullscreenPlayerModal();
+    return;
+  }
+
+  if (act === 'fs-toggle-rate' && appState.blindPlayer) {
+    appState.user.settings.speechRate = appState.user.settings.speechRate === 1.0 ? 0.75 : 1.0;
+    persistUser();
+    if (!appState.blindPlayer.paused) {
+      runBlindPlaybackFrom(appState.blindPlayer.index);
+    } else {
+      renderFullscreenPlayerModal();
+    }
+    return;
+  }
+
+  if (act === 'fs-prev' && appState.blindPlayer) {
+    const prevIdx =
+      (appState.blindPlayer.index - 1 + appState.blindPlayer.playlist.length) %
+      appState.blindPlayer.playlist.length;
+    runBlindPlaybackFrom(prevIdx);
+    return;
+  }
+
+  if (act === 'fs-next' && appState.blindPlayer) {
+    const nextIdx = (appState.blindPlayer.index + 1) % appState.blindPlayer.playlist.length;
+    runBlindPlaybackFrom(nextIdx);
+    return;
+  }
+
+  if (act === 'fs-toggle-pause' && appState.blindPlayer) {
+    if (appState.blindPlayer.paused) {
+      runBlindPlaybackFrom(appState.blindPlayer.index);
+    } else {
+      stopSpeech();
+      releaseWakeLock();
+      appState.blindPlayer.paused = true;
+      updateBlindPlayButtons();
+      renderFullscreenPlayerModal();
+    }
+    return;
+  }
+
+  if (act === 'fs-flag' && appState.blindPlayer) {
+    const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
+    if (cur) {
+      toggleWeakVocab(cur.id);
+      renderFullscreenPlayerModal();
+    }
     return;
   }
 
