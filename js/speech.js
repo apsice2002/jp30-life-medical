@@ -199,7 +199,7 @@ function prepareTextForSpeech(rawText) {
   return text.replace(/(ですか|ますか|ませんか|ましたか|でしたか|でしょうか|されますか|されましたか)。$/u, '$1？');
 }
 
-function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
+function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
@@ -210,7 +210,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
     const utterance = new SpeechSynthesisUtterance(prepareTextForSpeech(text));
     utterance.lang = voice && voice.lang ? voice.lang : 'ja-JP';
     utterance.rate = rate || 1.0;
-    utterance.pitch = 1.0;
+    utterance.pitch = pitch || 1.0;
     utterance.volume = 1.0;
     if (voice) {
       utterance.voice = voice;
@@ -287,7 +287,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500) {
 }
 
 export async function speakText(text, options = {}) {
-  const { rate = 1.0, voiceURI = '', onStart, onEnd } = options;
+  const { rate = 1.0, voiceURI = '', pitch = 1.0, onStart, onEnd } = options;
   if (!text || !isSpeechSupported()) {
     return { ok: false, reason: 'unsupported' };
   }
@@ -309,7 +309,7 @@ export async function speakText(text, options = {}) {
     if (i > 0) {
       await delay(60);
     }
-    const res = await speakOnceWithCandidate(text, rate, candidates[i], 1500);
+    const res = await speakOnceWithCandidate(text, rate, candidates[i], 1500, pitch);
     lastResult = res;
     if (res.ok || res.reason === 'canceled') {
       break;
@@ -513,10 +513,13 @@ export async function playVocabSequence(items, options = {}) {
       onItemStart(item, i, items.length);
     }
 
+    const itemPitch = item.pitch || 1.0;
+    const itemZh = item.meaning || item.zh || '';
+
     if (mode === 'ja_zh') {
       // 唸一遍日文，再唸一遍中文
-      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length);
-      const resJa = await speakText(item.kana, { rate, voiceURI });
+      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, 1);
+      const resJa = await speakText(item.kana, { rate, voiceURI, pitch: itemPitch });
       if (myToken !== sequenceToken) break;
       if (!resJa.ok && resJa.reason === 'canceled') {
         isSequenceRunning = false;
@@ -527,8 +530,8 @@ export async function playVocabSequence(items, options = {}) {
       const contMid = await waitMs(550, myToken);
       if (!contMid) break;
 
-      if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length);
-      const resZh = await speakChineseText(item.meaning, { rate });
+      if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, 2);
+      const resZh = await speakChineseText(itemZh, { rate });
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
         isSequenceRunning = false;
@@ -539,8 +542,8 @@ export async function playVocabSequence(items, options = {}) {
       // 經典模式：日文唸 2 遍
       for (let r = 0; r < repeats; r++) {
         if (myToken !== sequenceToken) break;
-        if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length);
-        const res = await speakText(item.kana, { rate, voiceURI });
+        if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, r + 1);
+        const res = await speakText(item.kana, { rate, voiceURI, pitch: itemPitch });
         if (myToken !== sequenceToken) break;
         if (!res.ok && res.reason === 'canceled') {
           isSequenceRunning = false;

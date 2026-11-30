@@ -27,6 +27,7 @@ import {
   buildListeningQuizPrompt,
   buildRoleplayPrompt,
   buildWeakPoolPrompt,
+  buildWeakDialoguePrompt,
   copyToClipboard,
 } from './promptBuilder.js';
 import {
@@ -438,16 +439,44 @@ function renderFullscreenPlayerModal() {
   const rate = appState.user.settings.speechRate;
   const mode = appState.user.settings.blindMode || 'ja2';
   const shuffle = Boolean(appState.user.settings.blindShuffle);
-  const flagged = isWeakVocab(item.id);
+  const isDialogue = bp.kind === 'dialogue';
+  const flagged = !isDialogue && isWeakVocab(item.id);
   const isMed = item.track === 'medical';
   const hasKanji = showKanji && item.kanji && item.kanji !== item.kana;
+
+  const meaningText = item.meaning || item.zh || '';
+  const isHiddenByBlind = bp.blindMask && !bp.peeked && !bp.paused && bp.passNumber === 1 && bp.phase === 'ja';
 
   const phaseText = bp.paused
     ? '⏸ 已暫停播放'
     : bp.phase === 'zh'
       ? '🗣️ 正在朗讀中文意思…'
-      : '🔊 正在朗讀日語發音…';
+      : isHiddenByBlind
+        ? '👂 第 1 遍盲聽中（第 2 遍自動揭曉）'
+        : '🔊 正在朗讀日語發音…';
   const phaseCls = bp.paused ? '' : bp.phase === 'zh' ? 'zh' : 'ja';
+
+  const topTagHtml = isDialogue
+    ? `<span class="fs-track-pill medical">${escapeHtml(bp.title || '情境對話')}</span>`
+    : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>`;
+
+  const stageBodyHtml = isHiddenByBlind
+    ? `
+      <div class="fs-blind-box" data-modal-action="fs-peek" role="button" tabindex="0">
+        ${isDialogue ? `<div class="fs-role-badge">${escapeHtml(item.roleIcon || '💬')} ${escapeHtml(item.role || '')}</div>` : ''}
+        <div class="fs-blind-ear" aria-hidden="true">👂</div>
+        <div class="fs-blind-title">專心盲聽第一遍…</div>
+        <div class="fs-blind-sub">第 2 遍或切換中文時自動顯示大字字幕<br/>（點擊此處可立即偷看本句）</div>
+      </div>
+    `
+    : `
+      ${isDialogue ? `<div class="fs-role-badge">${escapeHtml(item.roleIcon || '💬')} ${escapeHtml(item.role || '')}</div>` : ''}
+      <div class="fs-kana ${!bp.paused && bp.phase === 'ja' ? 'speaking-ja' : ''}">${escapeHtml(item.kana)}</div>
+      ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
+      ${isDialogue && showKanji && item.ja && item.ja !== item.kana ? `<div class="fs-kanji">${escapeHtml(item.ja)}</div>` : ''}
+      <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
+      ${item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
+    `;
 
   elModalRoot.innerHTML = `
     <div class="fullscreen-player" role="region" aria-label="全螢幕大字聽力播放器">
@@ -455,7 +484,7 @@ function renderFullscreenPlayerModal() {
         <div class="fs-top">
           <div class="fs-progress-group">
             <span class="fs-counter">${bp.index + 1} / ${total}</span>
-            <span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>
+            ${topTagHtml}
           </div>
           <div class="fs-top-actions">
             <button type="button" class="fs-mini-btn" data-modal-action="fs-minimize">縮小</button>
@@ -464,12 +493,21 @@ function renderFullscreenPlayerModal() {
         </div>
 
         <div class="fs-options-bar">
+          <button type="button" class="fs-opt-chip ${bp.blindMask ? 'active' : ''}" data-modal-action="fs-toggle-mask">
+            ${bp.blindMask ? '🙈 盲聽遮罩' : '👁 顯示字幕'}
+          </button>
           <button type="button" class="fs-opt-chip ${mode === 'ja_zh' ? 'active' : ''}" data-modal-action="fs-toggle-mode">
             ${mode === 'ja_zh' ? '🌐 日文→中文' : '🔁 日文 2 遍'}
           </button>
-          <button type="button" class="fs-opt-chip ${shuffle ? 'active' : ''}" data-modal-action="fs-toggle-shuffle">
-            ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
-          </button>
+          ${
+            !isDialogue
+              ? `
+            <button type="button" class="fs-opt-chip ${shuffle ? 'active' : ''}" data-modal-action="fs-toggle-shuffle">
+              ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
+            </button>
+          `
+              : ''
+          }
           <button type="button" class="fs-opt-chip ${showKanji ? 'active' : ''}" data-modal-action="fs-toggle-kanji">
             ${showKanji ? '顯示漢字' : '純假名'}
           </button>
@@ -481,19 +519,20 @@ function renderFullscreenPlayerModal() {
 
       <div class="fs-stage">
         <div class="fs-phase-badge ${phaseCls}">${phaseText}</div>
-        <div class="fs-kana ${!bp.paused && bp.phase === 'ja' ? 'speaking-ja' : ''}">${escapeHtml(item.kana)}</div>
-        ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
-        <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(item.meaning)}</div>
-        <div class="fs-note">${escapeHtml(item.note)}</div>
+        ${stageBodyHtml}
       </div>
 
       <div class="fs-controls">
-        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-prev" aria-label="上一個單字">⏮</button>
+        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-prev" aria-label="上一句">⏮</button>
         <button type="button" class="fs-ctrl-btn primary" data-modal-action="fs-toggle-pause" aria-label="${bp.paused ? '繼續播放' : '暫停播放'}">
           ${bp.paused ? '▶' : '⏸'}
         </button>
-        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一個單字">⏭</button>
-        <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>
+        <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一句">⏭</button>
+        ${
+          !isDialogue
+            ? `<button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>`
+            : ''
+        }
       </div>
     </div>
   `;
@@ -506,6 +545,8 @@ function runBlindPlaybackFrom(startIndex) {
   bp.paused = false;
   bp.index = Math.max(0, Math.min(startIndex, bp.playlist.length - 1));
   bp.phase = 'ja';
+  bp.passNumber = 1;
+  bp.peeked = false;
   elPlayerBanner.classList.remove('hidden');
   updateBlindPlayButtons();
   requestWakeLock();
@@ -520,22 +561,26 @@ function runBlindPlaybackFrom(startIndex) {
     mode: appState.user.settings.blindMode || 'ja2',
     startIndex: bp.index,
     repeats: 2,
-    intervalMs: 1450,
+    intervalMs: bp.kind === 'dialogue' ? 1100 : 1450,
     onItemStart: (item, index, total) => {
       if (!appState.blindPlayer) return;
       appState.blindPlayer.index = index;
-      appState.playingVocabId = item.id;
+      appState.blindPlayer.passNumber = 1;
+      appState.blindPlayer.peeked = false;
+      appState.playingVocabId = appState.blindPlayer.kind === 'vocab' ? item.id : null;
       const modeTag = appState.user.settings.blindMode === 'ja_zh' ? '日→中' : '日×2';
-      elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${item.kana} — ${item.meaning}`;
+      const label = appState.blindPlayer.kind === 'dialogue' ? `${item.role}：${item.kana}` : `${item.kana} — ${item.meaning}`;
+      elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${label}`;
       updatePlayingHighlight();
       updateBlindPlayButtons();
       if (appState.activeModal === 'fullscreen-player') {
         renderFullscreenPlayerModal();
       }
     },
-    onPhaseChange: (phase) => {
+    onPhaseChange: (phase, _item, _i, _total, passNumber = 1) => {
       if (!appState.blindPlayer) return;
       appState.blindPlayer.phase = phase;
+      appState.blindPlayer.passNumber = passNumber;
       if (appState.activeModal === 'fullscreen-player') {
         renderFullscreenPlayerModal();
       }
@@ -576,10 +621,43 @@ function startBlindPlayback(items) {
 
   const playlist = appState.user.settings.blindShuffle ? shuffleItems(items) : [...items];
   appState.blindPlayer = {
+    kind: 'vocab',
+    title: '單字連播',
     rawItems: [...items],
     playlist,
     index: 0,
     phase: 'ja',
+    passNumber: 1,
+    blindMask: false,
+    peeked: false,
+    paused: false,
+  };
+
+  openFullscreenPlayerModal();
+  runBlindPlaybackFrom(0);
+}
+
+function startDialoguePlayback(dialogue) {
+  if (!isSpeechSupported()) {
+    showToast('此瀏覽器不支援語音合成');
+    return;
+  }
+  if (!dialogue || !Array.isArray(dialogue.lines) || dialogue.lines.length === 0) {
+    showToast('找不到對話內容');
+    return;
+  }
+  stopSpeech();
+
+  appState.blindPlayer = {
+    kind: 'dialogue',
+    title: dialogue.title,
+    rawItems: [...dialogue.lines],
+    playlist: [...dialogue.lines],
+    index: 0,
+    phase: 'ja',
+    passNumber: 1,
+    blindMask: true, // 對話與短段落預設開啟盲聽遮罩
+    peeked: false,
     paused: false,
   };
 
@@ -927,6 +1005,61 @@ async function renderTodayTab() {
       ${dayData.patterns.map((p) => renderPatternCardHtml(p)).join('')}
     </section>
 
+    <!-- 今日實戰對話與短段落（盲聽專區） -->
+    ${
+      Array.isArray(dayData.dialogues) && dayData.dialogues.length > 0
+        ? `
+      <section class="section-block">
+        <div class="section-head">
+          <h3 class="section-title">🎭 今日對話與短段落（盲聽實戰）</h3>
+          <span class="section-sub">串聯今日核心詞彙</span>
+        </div>
+        ${dayData.dialogues
+          .map((dlg) => {
+            const isPara = dlg.type === 'paragraph';
+            const showKanji = appState.user.settings.showKanji;
+            const linesPreviewHtml = dlg.lines
+              .map(
+                (ln) => `
+                <div class="dialogue-line-row">
+                  <button type="button" class="icon-btn speak-btn" data-action="speak" data-text="${escapeHtml(ln.kana)}" aria-label="播放此句">🔊</button>
+                  <div class="example-body">
+                    <div class="dialogue-role-tag">${escapeHtml(ln.roleIcon || '💬')} ${escapeHtml(ln.role)}</div>
+                    <div class="example-jp">${escapeHtml(showKanji ? ln.ja : ln.kana)}</div>
+                    <div class="example-zh">${escapeHtml(ln.zh)}</div>
+                  </div>
+                </div>
+              `
+              )
+              .join('');
+
+            return `
+              <article class="dialogue-card">
+                <div class="dialogue-head">
+                  <span class="dialogue-type-pill ${isPara ? 'paragraph' : 'dialogue'}">${isPara ? '📖 情境短段落' : '💬 雙人對話'}</span>
+                  <span class="section-sub">共 ${dlg.lines.length} 句</span>
+                </div>
+                <h4 class="dialogue-title">${escapeHtml(dlg.title)}</h4>
+                <p class="dialogue-setting">${escapeHtml(dlg.setting)}</p>
+                <button type="button" class="btn btn-primary btn-block" data-action="play-dialogue" data-dialogue-id="${escapeHtml(dlg.id)}">
+                  🎧 盲聽全螢幕播放（第 1 遍遮字・第 2 遍揭曉）
+                </button>
+                <details class="prompt-preview-details">
+                  <summary>
+                    <span>展開對話／段落全文（逐句點讀）</span>
+                    <span aria-hidden="true">▾</span>
+                  </summary>
+                  <div class="dialogue-lines-preview">${linesPreviewHtml}</div>
+                </details>
+              </article>
+            `;
+          })
+          .join('')}
+      </section>
+    `
+        : ''
+    }
+
     <!-- 一鍵複製 AI 語音對練區 -->
     <section class="section-block" id="ai-practice-section">
       <div class="section-head">
@@ -1209,6 +1342,7 @@ async function renderWeakTab() {
         <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞）</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
         <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="copy-weak-dialogue-prompt">🎭 複製【弱點串燒對話】AI Prompt（把紅燈詞編進對話）</button>
       </div>
       ${
         weakPromptText
@@ -2181,6 +2315,24 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'fs-toggle-mask' && appState.blindPlayer) {
+    appState.blindPlayer.blindMask = !appState.blindPlayer.blindMask;
+    appState.blindPlayer.peeked = false;
+    renderFullscreenPlayerModal();
+    showToast(
+      appState.blindPlayer.blindMask
+        ? '已開啟盲聽遮罩（第 1 遍遮字・第 2 遍揭曉）'
+        : '已切換為全程顯示大字字幕'
+    );
+    return;
+  }
+
+  if (act === 'fs-peek' && appState.blindPlayer) {
+    appState.blindPlayer.peeked = true;
+    renderFullscreenPlayerModal();
+    return;
+  }
+
   if (act === 'fs-toggle-mode' && appState.blindPlayer) {
     appState.user.settings.blindMode =
       appState.user.settings.blindMode === 'ja_zh' ? 'ja2' : 'ja_zh';
@@ -2542,6 +2694,16 @@ elMain.addEventListener('click', async (e) => {
     return;
   }
 
+  if (action === 'play-dialogue') {
+    const dlgId = actionEl.dataset.dialogueId;
+    const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
+    const dlg = dayData?.dialogues?.find((d) => d.id === dlgId);
+    if (dlg) {
+      startDialoguePlayback(dlg);
+    }
+    return;
+  }
+
   if (action === 'copy-listening-prompt') {
     const dayData = await loadDayData(appState.user.currentDay);
     if (!dayData) return;
@@ -2590,6 +2752,23 @@ elMain.addEventListener('click', async (e) => {
     showToast(
       ok
         ? '已複製弱點總複習 Prompt！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習'
+        : '複製失敗，請展開下方原文手動複製',
+      3400
+    );
+    return;
+  }
+
+  if (action === 'copy-weak-dialogue-prompt') {
+    const sortedWeak = getSortedWeakVocabForPrint();
+    if (sortedWeak.length === 0) {
+      showToast('弱點池目前是空的，請先標記不熟單字 🚩');
+      return;
+    }
+    const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
+    const ok = await copyToClipboard(buildWeakDialoguePrompt(sortedWeak, speedId));
+    showToast(
+      ok
+        ? '已複製弱點串燒對話 Prompt！請開啟 ChatGPT 語音或 Gemini Live 貼上開始練習'
         : '複製失敗，請展開下方原文手動複製',
       3400
     );

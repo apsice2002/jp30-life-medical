@@ -128,6 +128,27 @@ ${lines}
 ${speed.closingLock}`;
 }
 
+export function buildWeakDialoguePrompt(weakVocabList, speedPresetId = 'ultra_slow') {
+  const speed = getSpeedPreset(speedPresetId);
+  const selected = weakVocabList.slice(0, 12);
+  const lines = selected.map((v, idx) => `${idx + 1}. ${formatVocabEntry(v)}`).join('\n');
+
+  return `請幫我進行「弱點單字串燒對話盲聽測驗」，把以下我不熟的日語詞彙自然串進一段真實的日本生活或醫療問診對話中，直接用語音唸給我聽：
+【語速與節奏設定｜${speed.label}】${speed.openingRule}
+
+目標弱點詞彙（請盡量全部融入對話）：
+${lines}
+
+執行流程：
+1. 第一步：直接用日語演出一段 6 到 8 句的連貫對話或診所情境（不要先唸中文翻譯，也不要唸出角色代號，用不同語氣區分即可）。
+2. 第二步：唸完後停下來，改用「繁體中文」考我 2 到 3 個問題，確認我有沒有聽懂裡面的關鍵單字與情境。
+3. 第三步：等我回答後，公布答案並把漏聽的那幾句用更慢速度重唸一次。
+4. 煞車暗號：${BRAKE_RULE}
+
+準備好就直接開始演出！
+${speed.closingLock}`;
+}
+
 export async function copyToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
     try {

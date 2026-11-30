@@ -293,6 +293,45 @@ function validateDayFiles() {
         }
       }
     }
+
+    // 5. Validate dialogues (optional, required for dialogue/paragraph blind listening)
+    if (data.dialogues !== undefined) {
+      if (!Array.isArray(data.dialogues)) {
+        addError(relPath, 'dialogues 必須為陣列');
+      } else {
+        for (let i = 0; i < data.dialogues.length; i++) {
+          const dlg = data.dialogues[i];
+          const ctx = `dialogues[${i}] (${dlg?.id || 'no-id'})`;
+          for (const f of ['id', 'type', 'title', 'setting']) {
+            if (!isNonEmptyString(dlg?.[f])) {
+              addError(relPath, `${ctx} 缺少欄位或為空：${f}`);
+            }
+          }
+          if (dlg?.type !== 'dialogue' && dlg?.type !== 'paragraph') {
+            addError(relPath, `${ctx} type 必須為 "dialogue" 或 "paragraph"`);
+          }
+          if (isNonEmptyString(dlg?.id)) {
+            if (globalIdMap.has(dlg.id)) {
+              addError(relPath, `Dialogue ID 重複："${dlg.id}"（已出現在 ${globalIdMap.get(dlg.id)}）`);
+            } else {
+              globalIdMap.set(dlg.id, relPath);
+            }
+          }
+          if (!Array.isArray(dlg?.lines) || dlg.lines.length < 3) {
+            addError(relPath, `${ctx} lines 至少需要 3 句`);
+          } else {
+            for (let j = 0; j < dlg.lines.length; j++) {
+              const ln = dlg.lines[j];
+              for (const f of ['role', 'ja', 'kana', 'zh']) {
+                if (!isNonEmptyString(ln?.[f])) {
+                  addError(relPath, `${ctx}.lines[${j}] 缺少欄位或為空：${f}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   console.log('==============================================');
