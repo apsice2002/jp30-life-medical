@@ -408,7 +408,7 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1500) {
     utterance.lang = voice && voice.lang ? voice.lang : 'zh-TW';
     utterance.rate = Math.min(1.05, Math.max(0.85, rate || 1.0));
     utterance.pitch = 1.0;
-    utterance.volume = 1.0;
+    utterance.volume = 0.5;
     if (voice) utterance.voice = voice;
 
     activeUtterances.add(utterance);
