@@ -127,7 +127,7 @@
       "lifeTopic": "N5 必考比較句全套（A は B より〜・どちらが〜・一番〜）與狀態變化（〜くなります／〜になります）",
       "medicalTopic": "比較昨天與今天的疼痛程度、體溫變化與季節天氣冷熱影響",
       "file": "day11.json",
-      "available": false
+      "available": true
     },
     {
       "day": 12,
@@ -137,7 +137,7 @@
       "lifeTopic": "動詞「た形」、過去經驗（〜たことがある）、動作列舉（〜たり〜たり）與後接（〜あとで）",
       "medicalTopic": "既往病史、住院手術史、藥物與食物過敏史（アレルギー）詢問",
       "file": "day12.json",
-      "available": false
+      "available": true
     },
     {
       "day": 13,
@@ -147,7 +147,7 @@
       "lifeTopic": "普通體轉換、想法（〜と思います）、轉述（〜と言いました）＋ N5 必考家族稱謂與穿戴動詞（着る・履く・かぶる・脱ぐ）",
       "medicalTopic": "聽懂病患與家屬的口語交談、轉述醫師叮嚀與主觀擔憂表達",
       "file": "day13.json",
-      "available": false
+      "available": true
     },
     {
       "day": 14,
@@ -157,7 +157,7 @@
       "lifeTopic": "原因理由（〜から・〜ので）、委婉開場說明狀況（〜んですが）＋ N5 必考天氣季節・顏色與高頻副詞（もう・まだ）",
       "medicalTopic": "病患主訴開場（「因為昨天淋雨…」）與腸胃飲食症狀（噁心・腹瀉・便秘・食慾）",
       "file": "day14.json",
-      "available": false
+      "available": true
     },
     {
       "day": 15,
@@ -167,7 +167,7 @@
       "lifeTopic": "建議（〜たほうがいい）、推測（〜かもしれません・でしょう）與 N5 授受關係（あげる・もらう・くれる）",
       "medicalTopic": "醫師衛教建議、親友陪同照護與藥局領藥完整確認（N5 文法全制霸里程碑）",
       "file": "day15.json",
-      "available": false
+      "available": true
     },
     {
       "day": 16,
