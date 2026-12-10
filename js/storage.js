@@ -1,6 +1,6 @@
 /**
  * localStorage 狀態管理與 JSON 匯出／匯入模組
- * 與既有的 jp30_life_medical_v1 完全向下相容，不清空原有打卡與弱點紀錄
+ * 與既有的 jp30_life_medical_v1 完全向下相容，不清空原有打卡、弱點與裝備紀錄
  */
 
 const STORAGE_KEY = 'jp30_life_medical_v1';
@@ -15,13 +15,14 @@ export function getTodayDateStr() {
 
 export function getDefaultState() {
   return {
-    version: 2,
+    version: 3,
     currentDay: 1,
     completedDays: [],
     weakVocabIds: [],
     weakPatternIds: [],
     weakProgress: {}, // { [vocabId]: 0..2 }
     xp: 0,
+    coins: 350, // 動森小鎮日幣（円）
     streak: {
       count: 0,
       lastActiveDate: '',
@@ -29,6 +30,16 @@ export function getDefaultState() {
       milestoneAwarded: 0,
     },
     dailyTasks: {}, // { [day]: { lifeVocab, medVocab, quizPassed, aiCopied } }
+    appearance: {
+      gender: 'female', // 'female' | 'male' | 'neutral'
+      name: '旅人',
+      hairStyle: 'bob_cute',
+      hairColor: 'chestnut',
+      skinTone: 'warm',
+      eyeStyle: 'round',
+      glasses: true,
+      blush: true,
+    },
     rpg: {
       equipped: {
         head: 'head_none',
@@ -40,6 +51,45 @@ export function getDefaultState() {
       unlockedTitles: [],
       selectedTitle: '',
     },
+    town: {
+      currentZone: 'clinic', // 'clinic' | 'town'
+      playerPos: {
+        clinic: { x: 52, y: 74, dir: 1 },
+        town: { x: 48, y: 76, dir: 1 },
+      },
+      ownedFurnitureIds: [
+        'c_counter',
+        'c_desk',
+        'c_plant',
+        't_sakura',
+        't_vending',
+        't_bench',
+      ],
+      placements: {
+        clinic: [
+          { uid: 'p_c1', itemId: 'c_counter', x: 24, y: 54, flip: false },
+          { uid: 'p_c2', itemId: 'c_desk', x: 73, y: 56, flip: false },
+          { uid: 'p_c3', itemId: 'c_plant', x: 14, y: 78, flip: false },
+        ],
+        town: [
+          { uid: 'p_t1', itemId: 't_sakura', x: 78, y: 52, flip: false },
+          { uid: 'p_t2', itemId: 't_vending', x: 54, y: 49, flip: false },
+          { uid: 'p_t3', itemId: 't_bench', x: 28, y: 74, flip: false },
+        ],
+      },
+    },
+    battle: {
+      defeatedMonsters: {}, // { [monsterId]: count }
+      capturedMonsters: [], // [monsterId]
+      bossesCleared: [], // [bossId]
+      totalWins: 0,
+      bestCombo: 0,
+    },
+    n5Progress: {
+      answeredGrammarIds: [],
+      answeredCompIds: [],
+      weakGrammarIds: [],
+    },
     settings: {
       showKanji: false,
       speechRate: 1.0,
@@ -49,6 +99,8 @@ export function getDefaultState() {
       blindMode: 'ja2', // 'ja2' | 'ja_zh' | 'ja2_zh'
       blindShuffle: false,
       sentencePlayMode: 'ja_zh_ex', // 'ja_zh_ex' | 'ja2_zh_ex'
+      soundEnabled: true,
+      stageCollapsed: false,
     },
     updatedAt: new Date().toISOString(),
   };
@@ -85,6 +137,133 @@ function sanitizeWeakProgress(rawProg, weakVocabIds) {
   return out;
 }
 
+function clampCoord(val, min, max, fallback) {
+  return typeof val === 'number' && Number.isFinite(val)
+    ? Math.max(min, Math.min(max, Math.round(val * 10) / 10))
+    : fallback;
+}
+
+function sanitizePlacements(rawList, fallbackList) {
+  if (!Array.isArray(rawList)) return fallbackList;
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const p = rawList[i];
+    if (!p || typeof p !== 'object' || typeof p.itemId !== 'string' || !p.itemId.trim()) continue;
+    out.push({
+      uid: typeof p.uid === 'string' && p.uid.trim() ? p.uid : `p_${Date.now()}_${i}`,
+      itemId: p.itemId.trim(),
+      x: clampCoord(p.x, 8, 92, 50),
+      y: clampCoord(p.y, 43, 88, 65),
+      flip: Boolean(p.flip),
+    });
+  }
+  return out;
+}
+
+function sanitizeAppearance(rawApp, defApp) {
+  if (!rawApp || typeof rawApp !== 'object') return { ...defApp };
+  const validGenders = ['female', 'male', 'neutral'];
+  const validHairs = ['short_fluffy', 'bob_cute', 'ponytail', 'twintail', 'parted_neat', 'curly_soft'];
+  const validColors = ['chestnut', 'honey', 'midnight', 'sakura', 'matcha', 'ash'];
+  const validSkins = ['fair', 'warm', 'tan', 'bronze'];
+  const validEyes = ['round', 'smile', 'sparkle', 'gentle'];
+
+  return {
+    gender: validGenders.includes(rawApp.gender) ? rawApp.gender : defApp.gender,
+    name:
+      typeof rawApp.name === 'string' && rawApp.name.trim()
+        ? rawApp.name.trim().slice(0, 12)
+        : defApp.name,
+    hairStyle: validHairs.includes(rawApp.hairStyle) ? rawApp.hairStyle : defApp.hairStyle,
+    hairColor: validColors.includes(rawApp.hairColor) ? rawApp.hairColor : defApp.hairColor,
+    skinTone: validSkins.includes(rawApp.skinTone) ? rawApp.skinTone : defApp.skinTone,
+    eyeStyle: validEyes.includes(rawApp.eyeStyle) ? rawApp.eyeStyle : defApp.eyeStyle,
+    glasses: rawApp.glasses !== undefined ? Boolean(rawApp.glasses) : defApp.glasses,
+    blush: rawApp.blush !== undefined ? Boolean(rawApp.blush) : defApp.blush,
+  };
+}
+
+function sanitizeTown(rawTown, defTown) {
+  if (!rawTown || typeof rawTown !== 'object') return JSON.parse(JSON.stringify(defTown));
+
+  const currentZone = rawTown.currentZone === 'town' ? 'town' : 'clinic';
+  const rawPos = rawTown.playerPos && typeof rawTown.playerPos === 'object' ? rawTown.playerPos : {};
+  const cPos = rawPos.clinic && typeof rawPos.clinic === 'object' ? rawPos.clinic : {};
+  const tPos = rawPos.town && typeof rawPos.town === 'object' ? rawPos.town : {};
+
+  const starterIds = defTown.ownedFurnitureIds;
+  const rawOwned = Array.isArray(rawTown.ownedFurnitureIds)
+    ? rawTown.ownedFurnitureIds.filter((id) => typeof id === 'string' && id.trim())
+    : [];
+  const ownedFurnitureIds = [...new Set([...starterIds, ...rawOwned])];
+
+  const rawPlace = rawTown.placements && typeof rawTown.placements === 'object' ? rawTown.placements : {};
+
+  return {
+    currentZone,
+    playerPos: {
+      clinic: {
+        x: clampCoord(cPos.x, 10, 90, defTown.playerPos.clinic.x),
+        y: clampCoord(cPos.y, 45, 88, defTown.playerPos.clinic.y),
+        dir: cPos.dir === -1 ? -1 : 1,
+      },
+      town: {
+        x: clampCoord(tPos.x, 10, 90, defTown.playerPos.town.x),
+        y: clampCoord(tPos.y, 45, 88, defTown.playerPos.town.y),
+        dir: tPos.dir === -1 ? -1 : 1,
+      },
+    },
+    ownedFurnitureIds,
+    placements: {
+      clinic: sanitizePlacements(rawPlace.clinic, defTown.placements.clinic),
+      town: sanitizePlacements(rawPlace.town, defTown.placements.town),
+    },
+  };
+}
+
+function sanitizeBattle(rawBattle, defBattle) {
+  if (!rawBattle || typeof rawBattle !== 'object') return { ...defBattle, defeatedMonsters: {} };
+  const defeated = {};
+  if (rawBattle.defeatedMonsters && typeof rawBattle.defeatedMonsters === 'object') {
+    for (const [k, v] of Object.entries(rawBattle.defeatedMonsters)) {
+      const n = Number(v);
+      if (typeof k === 'string' && Number.isFinite(n) && n > 0) {
+        defeated[k] = Math.floor(n);
+      }
+    }
+  }
+  return {
+    defeatedMonsters: defeated,
+    capturedMonsters: Array.isArray(rawBattle.capturedMonsters)
+      ? [...new Set(rawBattle.capturedMonsters.filter((x) => typeof x === 'string' && x.trim()))]
+      : [],
+    bossesCleared: Array.isArray(rawBattle.bossesCleared)
+      ? [...new Set(rawBattle.bossesCleared.filter((x) => typeof x === 'string' && x.trim()))]
+      : [],
+    totalWins:
+      typeof rawBattle.totalWins === 'number' && rawBattle.totalWins >= 0
+        ? Math.floor(rawBattle.totalWins)
+        : 0,
+    bestCombo:
+      typeof rawBattle.bestCombo === 'number' && rawBattle.bestCombo >= 0
+        ? Math.floor(rawBattle.bestCombo)
+        : 0,
+  };
+}
+
+function sanitizeN5Progress(rawN5) {
+  if (!rawN5 || typeof rawN5 !== 'object') {
+    return { answeredGrammarIds: [], answeredCompIds: [], weakGrammarIds: [] };
+  }
+  const cleanArr = (arr) =>
+    Array.isArray(arr) ? [...new Set(arr.filter((x) => typeof x === 'string' && x.trim()))] : [];
+  return {
+    answeredGrammarIds: cleanArr(rawN5.answeredGrammarIds),
+    answeredCompIds: cleanArr(rawN5.answeredCompIds),
+    weakGrammarIds: cleanArr(rawN5.weakGrammarIds),
+  };
+}
+
 function sanitizeState(raw) {
   const def = getDefaultState();
   if (!raw || typeof raw !== 'object') return def;
@@ -114,11 +293,16 @@ function sanitizeState(raw) {
     ? rawSettings.aiSpeedPreset
     : def.settings.aiSpeedPreset;
 
-  // 向下相容舊版：若原資料沒有 xp 欄位，依已完成天數自動補給初始 XP（每天 100 XP）
   const xp =
     typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0
       ? Math.floor(raw.xp)
       : completedDays.length * 100;
+
+  // 向下相容舊版：若尚無日幣欄位，依既有 XP 與完成天數自動發放開局建設基金
+  const coins =
+    typeof raw.coins === 'number' && Number.isFinite(raw.coins) && raw.coins >= 0
+      ? Math.floor(raw.coins)
+      : Math.max(350, xp * 2 + completedDays.length * 100);
 
   const rawStreak = raw.streak && typeof raw.streak === 'object' ? raw.streak : {};
   const streakCount =
@@ -157,16 +341,21 @@ function sanitizeState(raw) {
   };
 
   return {
-    version: 2,
+    version: 3,
     currentDay,
     completedDays,
     weakVocabIds,
     weakPatternIds,
     weakProgress: sanitizeWeakProgress(raw.weakProgress, weakVocabIds),
     xp,
+    coins,
     streak,
     dailyTasks: sanitizeDailyTasks(raw.dailyTasks),
+    appearance: sanitizeAppearance(raw.appearance, def.appearance),
     rpg,
+    town: sanitizeTown(raw.town, def.town),
+    battle: sanitizeBattle(raw.battle, def.battle),
+    n5Progress: sanitizeN5Progress(raw.n5Progress),
     settings: {
       showKanji: Boolean(rawSettings.showKanji),
       speechRate,
@@ -176,6 +365,8 @@ function sanitizeState(raw) {
       blindMode: ['ja2', 'ja_zh', 'ja2_zh'].includes(rawSettings.blindMode) ? rawSettings.blindMode : 'ja2',
       blindShuffle: Boolean(rawSettings.blindShuffle),
       sentencePlayMode: rawSettings.sentencePlayMode === 'ja2_zh_ex' ? 'ja2_zh_ex' : 'ja_zh_ex',
+      soundEnabled: rawSettings.soundEnabled !== undefined ? Boolean(rawSettings.soundEnabled) : true,
+      stageCollapsed: Boolean(rawSettings.stageCollapsed),
     },
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   };
@@ -250,7 +441,7 @@ export function saveState(state) {
 export function exportStateJSON(state) {
   const payload = {
     app: 'jp30-life-medical',
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     data: sanitizeState(state),
   };

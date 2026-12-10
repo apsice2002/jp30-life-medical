@@ -1,13 +1,61 @@
 /**
- * RPG 冒險者互動紙娃娃、日文單字裝備系統與驚喜彩蛋池
+ * 動物森友會 3D 黏土療癒風｜主角捏臉系統、日語單字裝備（含戰鬥被動技能）與互動語錄
  */
 
 export const EQUIPMENT_SLOTS = [
   { id: 'head', label: '頭飾' },
   { id: 'outfit', label: '服裝' },
   { id: 'hand', label: '手持道具' },
-  { id: 'buddy', label: '小夥伴' },
+  { id: 'buddy', label: '隨行夥伴' },
 ];
+
+export const APPEARANCE_OPTIONS = {
+  genders: [
+    {
+      id: 'female',
+      label: '👧 女生造型',
+      preset: { hairStyle: 'bob_cute', hairColor: 'chestnut', eyeStyle: 'round', glasses: true, blush: true },
+    },
+    {
+      id: 'male',
+      label: '👦 男生造型',
+      preset: { hairStyle: 'short_fluffy', hairColor: 'chestnut', eyeStyle: 'round', glasses: true, blush: true },
+    },
+    {
+      id: 'neutral',
+      label: '✨ 自由混搭',
+      preset: { hairStyle: 'curly_soft', hairColor: 'honey', eyeStyle: 'sparkle', glasses: false, blush: true },
+    },
+  ],
+  hairStyles: [
+    { id: 'short_fluffy', label: '蓬鬆短髮' },
+    { id: 'bob_cute', label: '可愛鮑伯' },
+    { id: 'ponytail', label: '活力馬尾' },
+    { id: 'twintail', label: '雙丸子頭' },
+    { id: 'parted_neat', label: '清爽旁分' },
+    { id: 'curly_soft', label: '微捲羊毛' },
+  ],
+  hairColors: [
+    { id: 'chestnut', label: '栗子暖棕', light: '#9C715B', base: '#6F4B3A', dark: '#4A3023' },
+    { id: 'honey', label: '蜂蜜奶茶', light: '#F0C78A', base: '#CE9850', dark: '#9B6B2B' },
+    { id: 'midnight', label: '夜空柔黑', light: '#575A6B', base: '#30323F', dark: '#1B1C26' },
+    { id: 'sakura', label: '櫻花珊瑚', light: '#F9B4C7', base: '#DF7F99', dark: '#AD536D' },
+    { id: 'matcha', label: '森林抹茶', light: '#8BB995', base: '#5B8C67', dark: '#3B6245' },
+    { id: 'ash', label: '霧感銀灰', light: '#C7C2BC', base: '#968F87', dark: '#68615A' },
+  ],
+  skinTones: [
+    { id: 'fair', label: '牛奶白皙', light: '#FFF3E8', base: '#FFE2CC', shadow: '#EAC0A2', nose: '#E59678' },
+    { id: 'warm', label: '自然暖膚', light: '#FFE9D6', base: '#FAD2B4', shadow: '#DFAD89', nose: '#DC8768' },
+    { id: 'tan', label: '陽光小麥', light: '#F3C7A1', base: '#E3AC80', shadow: '#C3895D', nose: '#C77252' },
+    { id: 'bronze', label: '健康古銅', light: '#DCA57C', base: '#C5895E', shadow: '#9F6841', nose: '#A8583B' },
+  ],
+  eyeStyles: [
+    { id: 'round', label: '動森圓亮眼' },
+    { id: 'smile', label: '彎彎笑咪咪' },
+    { id: 'sparkle', label: '星光閃亮眼' },
+    { id: 'gentle', label: '溫柔療癒眼' },
+  ],
+};
 
 export const EQUIPMENT_CATALOG = [
   // ======================== 頭飾 (head) ========================
@@ -16,8 +64,10 @@ export const EQUIPMENT_CATALOG = [
     slot: 'head',
     kana: 'すがお',
     kanji: '素顔',
-    meaning: "清爽原貌（無頭飾）",
-    desc: '輕鬆出發，什麼都沒戴也很有精神！',
+    meaning: '清爽原貌（無頭飾）',
+    desc: '露出精心整理的動森髮型，神清氣爽出發！',
+    perkText: '基礎輕裝：走路輕快自在',
+    perk: {},
     unlockType: 'default',
     unlockValue: 0,
     unlockText: '初始裝備',
@@ -31,6 +81,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '看護帽',
     meaning: '護理帽',
     desc: '戴上它就像診所裡最溫柔可靠的幫手。',
+    perkText: '戰鬥技能：醫療單字傷害 +15%',
+    perk: { medDmgPct: 15 },
     unlockType: 'xp',
     unlockValue: 50,
     unlockText: '累計 50 XP 解鎖',
@@ -43,7 +95,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'むぎわらぼうし',
     kanji: '麦わら帽子',
     meaning: '草帽',
-    desc: '週末逛日本商店街與車站問路的必備旅人裝備。',
+    desc: '週末逛日本小鎮與車站問路的必備旅人草帽。',
+    perkText: '戰鬥技能：勝利日幣獎勵 +15%',
+    perk: { coinPct: 15 },
     unlockType: 'days',
     unlockValue: 2,
     unlockText: '完成 2 天打卡解鎖',
@@ -56,7 +110,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'がくたいきょう',
     kanji: '額帯鏡',
     meaning: '醫師額鏡',
-    desc: '耳鼻喉科經典配備，戴上瞬間專業感滿點！',
+    desc: '耳鼻喉科經典配備，戴上瞬間看穿所有陷阱選項！',
+    perkText: '戰鬥技能：暴擊秒答時間放寬 +1.2 秒',
+    perk: { critSec: 1.2 },
     unlockType: 'xp',
     unlockValue: 250,
     unlockText: '累計 250 XP 解鎖',
@@ -70,6 +126,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '狐のお面',
     meaning: '狐狸面具',
     desc: '夏日祭典傳說掉落的神秘面具，據說能提升聽力直覺。',
+    perkText: '神秘技能：暴擊傷害提升至 1.8 倍',
+    perk: { critMultBonus: 0.3 },
     unlockType: 'hidden',
     unlockValue: 0,
     unlockText: '神秘寶箱限定',
@@ -83,6 +141,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '王冠',
     meaning: '黃金小王冠',
     desc: '專屬於聽音快篩高手的閃亮榮譽頭飾！',
+    perkText: '神秘技能：勝利獲得日幣與 XP +25%',
+    perk: { coinPct: 25, xpPct: 25 },
     unlockType: 'hidden',
     unlockValue: 0,
     unlockText: '神秘寶箱限定',
@@ -96,8 +156,10 @@ export const EQUIPMENT_CATALOG = [
     slot: 'outfit',
     kana: 'りょこうふく',
     kanji: '旅行服',
-    meaning: '旅人便服',
-    desc: '輕便好走的藍白穿搭，適合每天通勤練聽力。',
+    meaning: '動森針織外套',
+    desc: '溫暖的湖水綠針織開襟衫，散步學日語最舒服的穿搭。',
+    perkText: '基礎穿搭：全題型均衡發揮',
+    perk: {},
     unlockType: 'default',
     unlockValue: 0,
     unlockText: '初始裝備',
@@ -110,7 +172,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'すくらぶ',
     kanji: 'スクラブ',
     meaning: '醫療刷手服',
-    desc: '臨床青綠色刷手服，活動俐落又專業。',
+    desc: '臨床薄荷綠刷手服，活動俐落又專業。',
+    perkText: '戰鬥技能：答題思考時間 +2 秒',
+    perk: { timerSec: 2 },
     unlockType: 'xp',
     unlockValue: 100,
     unlockText: '累計 100 XP 解鎖',
@@ -123,7 +187,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'はくい',
     kanji: '白衣',
     meaning: '醫師白袍',
-    desc: '穿上白袍，問診聽力與衛教說明氣場全開！',
+    desc: '穿上白袍，問診聽力與 N5 文法氣場全開！',
+    perkText: '戰鬥技能：開局生命值上限 +1 顆心',
+    perk: { extraHeart: 1 },
     unlockType: 'days',
     unlockValue: 3,
     unlockText: '完成 3 天打卡解鎖',
@@ -136,7 +202,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'ゆかた',
     kanji: '浴衣',
     meaning: '日式浴衣',
-    desc: '泡完溫泉去商店街散步的悠閒穿搭。',
+    desc: '泡完溫泉去小鎮商店街散步的悠閒穿搭。',
+    perkText: '戰鬥技能：勝利日幣獎勵 +20%',
+    perk: { coinPct: 20 },
     unlockType: 'xp',
     unlockValue: 350,
     unlockText: '累計 350 XP 解鎖',
@@ -150,6 +218,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '羽織',
     meaning: '和風深藍羽織',
     desc: '藏在寶箱裡的職人羽織，散發沉穩的日語達人光環。',
+    perkText: '神秘技能：開局 +1 顆心且全傷害 +20%',
+    perk: { extraHeart: 1, allDmgPct: 20 },
     unlockType: 'hidden',
     unlockValue: 0,
     unlockText: '神秘寶箱限定',
@@ -164,7 +234,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'てぶら',
     kanji: '手ぶら',
     meaning: '空手輕裝',
-    desc: '兩手空空，隨時準備擊掌慶祝！',
+    desc: '兩手空空，隨時準備跟鄰居打招呼！',
+    perkText: '基礎狀態：自由互動',
+    perk: {},
     unlockType: 'default',
     unlockValue: 0,
     unlockText: '初始裝備',
@@ -178,6 +250,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '体温計',
     meaning: '體溫計',
     desc: '量體溫必備！嗶嗶聲響起就能報出幾度。',
+    perkText: '戰鬥技能：普通攻擊傷害 +12%',
+    perk: { allDmgPct: 12 },
     unlockType: 'xp',
     unlockValue: 75,
     unlockText: '累計 75 XP 解鎖',
@@ -191,6 +265,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: 'お薬手帳',
     meaning: '用藥手冊',
     desc: '日本看診領藥必帶的神奇小本本。',
+    perkText: '戰鬥技能：漢字與文法題傷害 +20%',
+    perk: { n5DmgPct: 20 },
     unlockType: 'days',
     unlockValue: 1,
     unlockText: '完成 1 天打卡解鎖',
@@ -204,6 +280,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '聴診器',
     meaning: '聽診器',
     desc: '不只聽心跳，也幫你把日語連音聽得一清二楚！',
+    perkText: '戰鬥技能：開局必殺技量表直接 +1 格',
+    perk: { startUlt: 1 },
     unlockType: 'xp',
     unlockValue: 200,
     unlockText: '累計 200 XP 解鎖',
@@ -217,6 +295,8 @@ export const EQUIPMENT_CATALOG = [
     kanji: '抹茶ラテ',
     meaning: '抹茶拿鐵',
     desc: '點餐練習成功後的療癒下午茶獎勵。',
+    perkText: '戰鬥技能：戰鬥經驗值 XP +20%',
+    perk: { xpPct: 20 },
     unlockType: 'xp',
     unlockValue: 300,
     unlockText: '累計 300 XP 解鎖',
@@ -229,7 +309,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'おまもり',
     kanji: 'お守り',
     meaning: '神社御守',
-    desc: '保佑聽力開竅、看診溝通順利的幸運御守！',
+    desc: '保佑聽力開竅、N5 滿分合格的幸運御守！',
+    perkText: '神秘技能：開局必殺技 +2 格且暴擊放寬 +1 秒',
+    perk: { startUlt: 2, critSec: 1.0 },
     unlockType: 'hidden',
     unlockValue: 0,
     unlockText: '神秘寶箱限定',
@@ -237,14 +319,16 @@ export const EQUIPMENT_CATALOG = [
     rarity: 'mystery',
   },
 
-  // ======================== 小夥伴 (buddy) ========================
+  // ======================== 隨行夥伴 (buddy) ========================
   {
     id: 'buddy_none',
     slot: 'buddy',
     kana: 'ひとりたび',
     kanji: '一人旅',
-    meaning: '獨自冒險（無夥伴）',
-    desc: '享受安靜專注的單人盲聽時光。',
+    meaning: '獨自散步（無夥伴）',
+    desc: '享受安靜專注的單人小鎮散步時光。',
+    perkText: '單人模式：專注聆聽',
+    perk: {},
     unlockType: 'default',
     unlockValue: 0,
     unlockText: '初始裝備',
@@ -256,8 +340,10 @@ export const EQUIPMENT_CATALOG = [
     slot: 'buddy',
     kana: 'しばいぬ',
     kanji: '柴犬',
-    meaning: '柴犬助手',
-    desc: '每次答對聽音快篩都會開心搖尾巴的忠實夥伴。',
+    meaning: '柴犬豆助',
+    desc: '戴著紅領巾跟著你在診所和小鎮跑來跑去的忠實柴柴！',
+    perkText: '夥伴助陣：每回合柴柴幫你追加 +15% 追擊傷害',
+    perk: { allDmgPct: 15 },
     unlockType: 'xp',
     unlockValue: 150,
     unlockText: '累計 150 XP 解鎖',
@@ -269,8 +355,10 @@ export const EQUIPMENT_CATALOG = [
     slot: 'buddy',
     kana: 'まねきねこ',
     kanji: '招き猫',
-    meaning: '招財貓',
-    desc: '幫你招來滿滿語感與滿分好運！',
+    meaning: '三花招財貓',
+    desc: '幫你的小診所招來滿滿日幣與滿分好運！',
+    perkText: '夥伴助陣：所有戰鬥日幣獎勵 +30%',
+    perk: { coinPct: 30 },
     unlockType: 'days',
     unlockValue: 4,
     unlockText: '完成 4 天打卡解鎖',
@@ -283,7 +371,9 @@ export const EQUIPMENT_CATALOG = [
     kana: 'だるま',
     kanji: '達磨',
     meaning: '必勝不倒翁',
-    desc: '答錯也能立刻站起來！象徵 30 天完賽的神秘吉祥物。',
+    desc: '答錯也能立刻站起來！象徵 N5 滿分必勝的神秘吉祥物。',
+    perkText: '神秘助陣：開局生命 +1 顆心且 XP +25%',
+    perk: { extraHeart: 1, xpPct: 25 },
     unlockType: 'hidden',
     unlockValue: 0,
     unlockText: '神秘寶箱限定',
@@ -293,13 +383,13 @@ export const EQUIPMENT_CATALOG = [
 ];
 
 const LEVEL_TITLES = [
-  { minLevel: 1, title: '日語見習旅人' },
+  { minLevel: 1, title: '小鎮見習旅人' },
   { minLevel: 2, title: '診所報到新手' },
   { minLevel: 4, title: '雙軌聽力探險家' },
   { minLevel: 6, title: '問診溝通實習生' },
-  { minLevel: 9, title: '生活會話領航員' },
+  { minLevel: 9, title: 'さくら町名譽島民' },
   { minLevel: 12, title: '臨床聽說特派員' },
-  { minLevel: 16, title: '30天衝刺大師' },
+  { minLevel: 16, title: 'N5 滿分診所院長' },
 ];
 
 export const MYSTERY_TITLES = [
@@ -351,7 +441,35 @@ export function getEquipmentById(id) {
 }
 
 /**
- * 神秘寶箱掉落機制（高分通關或完成每日 4 格任務時觸發）
+ * 彙整玩家目前穿戴裝備的戰鬥被動加成
+ */
+export function getEquipmentPerks(equipped = {}) {
+  const summary = {
+    extraHeart: 0,
+    timerSec: 0,
+    critSec: 0,
+    critMultBonus: 0,
+    allDmgPct: 0,
+    medDmgPct: 0,
+    n5DmgPct: 0,
+    coinPct: 0,
+    xpPct: 0,
+    startUlt: 0,
+  };
+  for (const slot of ['head', 'outfit', 'hand', 'buddy']) {
+    const item = getEquipmentById(equipped[slot]);
+    if (!item || !item.perk) continue;
+    for (const [k, v] of Object.entries(item.perk)) {
+      if (typeof summary[k] === 'number' && typeof v === 'number') {
+        summary[k] += v;
+      }
+    }
+  }
+  return summary;
+}
+
+/**
+ * 神秘寶箱掉落機制
  */
 export function rollMysteryChest(userState, triggerType = 'quiz') {
   const unownedHidden = EQUIPMENT_CATALOG.filter(
@@ -359,7 +477,6 @@ export function rollMysteryChest(userState, triggerType = 'quiz') {
   );
   const unownedTitles = MYSTERY_TITLES.filter((t) => !userState.rpg.unlockedTitles.includes(t));
 
-  // 第一次達標必掉寶箱，讓使用者馬上體驗驚喜；之後依觸發類型機率掉落
   const hasAnySecret =
     userState.rpg.unlockedHiddenIds.length > 0 || userState.rpg.unlockedTitles.length > 0;
   const chance = !hasAnySecret ? 1.0 : triggerType === 'daily' ? 0.85 : 0.65;
@@ -381,9 +498,9 @@ export function rollMysteryChest(userState, triggerType = 'quiz') {
     return { type: 'title', title };
   }
 
-  // 全收集後改給額外 XP 驚喜
-  userState.xp += 30;
-  return { type: 'bonus_xp', amount: 30 };
+  userState.xp += 35;
+  userState.coins = (userState.coins || 0) + 120;
+  return { type: 'bonus_xp', amount: 35, coins: 120 };
 }
 
 /* ==========================================================================
@@ -471,238 +588,581 @@ export function pickAdventurerLine({ rapidTapCount = 0, forceTimeGreeting = fals
 }
 
 /* ==========================================================================
-   純前端分層 SVG 可愛風格冒險者渲染
+   動物森友會 3D 黏土質感（Clay-Shaded SVG）全身角色與夥伴渲染器
    ========================================================================== */
 
-function renderOutfitLayer(outfitId) {
-  switch (outfitId) {
-    case 'outfit_scrub':
+let svgSeq = 0;
+
+function getHairPalette(colorId) {
+  return APPEARANCE_OPTIONS.hairColors.find((c) => c.id === colorId) || APPEARANCE_OPTIONS.hairColors[0];
+}
+
+function getSkinPalette(skinId) {
+  return APPEARANCE_OPTIONS.skinTones.find((s) => s.id === skinId) || APPEARANCE_OPTIONS.skinTones[1];
+}
+
+function renderBackHair(hairStyle, gradId, darkColor) {
+  switch (hairStyle) {
+    case 'bob_cute':
       return `
-        <path d="M40 94 C40 80 54 76 70 76 C86 76 100 80 100 94 L104 128 L36 128 Z" fill="#0F766E"/>
-        <path d="M58 77 L70 91 L82 77" fill="none" stroke="#99F6E4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="76" y="98" width="13" height="12" rx="2" fill="#115E59"/>
+        <path d="M38 66 C34 86 38 105 49 109 C56 111 104 111 111 109 C122 105 126 86 122 66 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.4"/>
       `;
-    case 'outfit_coat':
+    case 'ponytail':
       return `
-        <path d="M38 94 C38 80 54 76 70 76 C86 76 102 80 102 94 L106 128 L34 128 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
-        <path d="M59 77 L70 96 L81 77" fill="#3B82F6"/>
-        <line x1="70" y1="96" x2="70" y2="128" stroke="#CBD5E1" stroke-width="2"/>
-        <circle cx="75" cy="106" r="2" fill="#94A3B8"/>
-        <circle cx="75" cy="116" r="2" fill="#94A3B8"/>
+        <g transform="translate(106, 44) rotate(16)">
+          <path d="M0 10 C16 2 28 18 22 36 C18 46 6 48 2 36 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.4"/>
+          <circle cx="3" cy="14" r="5" fill="#F472B6"/>
+        </g>
       `;
-    case 'outfit_yukata':
+    case 'twintail':
       return `
-        <path d="M38 94 C38 80 54 76 70 76 C86 76 102 80 102 94 L106 128 L34 128 Z" fill="#38BDF8"/>
-        <path d="M56 77 L76 104" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
-        <path d="M84 77 L68 97" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
-        <rect x="38" y="106" width="64" height="12" rx="3" fill="#F59E0B"/>
-        <circle cx="52" cy="92" r="2.5" fill="#E0F2FE"/>
-        <circle cx="88" cy="94" r="2.5" fill="#E0F2FE"/>
+        <circle cx="37" cy="48" r="14" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.4"/>
+        <circle cx="123" cy="48" r="14" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.4"/>
+        <circle cx="44" cy="54" r="4" fill="#FBBF24"/>
+        <circle cx="116" cy="54" r="4" fill="#FBBF24"/>
       `;
-    case 'outfit_hidden_haori':
+    case 'curly_soft':
       return `
-        <path d="M38 94 C38 80 54 76 70 76 C86 76 102 80 102 94 L106 128 L34 128 Z" fill="#1E3A5F"/>
-        <path d="M58 77 L70 96 L82 77" fill="#F8FAFC"/>
-        <path d="M56 78 L56 128 M84 78 L84 128" stroke="#FBBF24" stroke-width="2.5"/>
-        <circle cx="70" cy="102" r="4" fill="#F59E0B"/>
+        <circle cx="42" cy="74" r="14" fill="url(#${gradId})"/>
+        <circle cx="118" cy="74" r="14" fill="url(#${gradId})"/>
+        <circle cx="46" cy="90" r="11" fill="url(#${gradId})"/>
+        <circle cx="114" cy="90" r="11" fill="url(#${gradId})"/>
       `;
-    case 'outfit_basic':
+    default:
+      return '';
+  }
+}
+
+function renderFrontHair(hairStyle, gradId, lightColor, darkColor) {
+  switch (hairStyle) {
+    case 'bob_cute':
+      return `
+        <path d="M40 72 C38 38 56 27 80 27 C104 27 122 38 120 72 C116 57 109 53 103 58 C98 48 89 48 84 58 C78 48 68 48 62 58 C55 52 46 57 40 72 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M56 38 Q80 31 103 38" fill="none" stroke="${lightColor}" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+      `;
+    case 'ponytail':
+      return `
+        <path d="M41 68 C41 37 58 27 80 27 C103 27 119 38 119 68 C113 54 102 48 90 55 C82 45 68 46 59 56 C51 50 45 56 41 68 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M58 37 Q80 30 100 37" fill="none" stroke="${lightColor}" stroke-width="3.8" stroke-linecap="round" opacity="0.55"/>
+      `;
+    case 'twintail':
+      return `
+        <path d="M41 70 C40 38 58 28 80 28 C102 28 120 38 119 70 C112 56 100 50 88 57 C80 48 70 49 62 58 C53 51 45 57 41 70 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M57 38 Q80 31 102 38" fill="none" stroke="${lightColor}" stroke-width="3.8" stroke-linecap="round" opacity="0.55"/>
+      `;
+    case 'parted_neat':
+      return `
+        <path d="M41 67 C40 36 57 26 80 26 C104 26 120 37 119 67 C113 50 96 44 74 55 C62 47 48 52 41 67 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M56 37 Q78 30 101 37" fill="none" stroke="${lightColor}" stroke-width="3.6" stroke-linecap="round" opacity="0.5"/>
+      `;
+    case 'curly_soft':
+      return `
+        <path d="M40 69 C36 42 54 25 80 25 C106 25 124 42 120 69 C114 57 105 56 99 61 C93 51 83 51 78 60 C71 50 61 52 56 61 C49 55 43 59 40 69 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <circle cx="58" cy="34" r="9" fill="url(#${gradId})"/>
+        <circle cx="80" cy="31" r="10" fill="url(#${gradId})"/>
+        <circle cx="101" cy="34" r="9" fill="url(#${gradId})"/>
+        <path d="M60 35 Q80 29 99 35" fill="none" stroke="${lightColor}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
+      `;
+    case 'short_fluffy':
     default:
       return `
-        <path d="M40 94 C40 80 54 76 70 76 C86 76 100 80 100 94 L104 128 L36 128 Z" fill="#2563EB"/>
-        <path d="M57 77 Q70 86 83 77" fill="none" stroke="#DBEAFE" stroke-width="3.5" stroke-linecap="round"/>
-        <path d="M44 104 L96 104" stroke="#60A5FA" stroke-width="3" opacity="0.5"/>
+        <path d="M40 68 C39 36 57 25 80 25 C103 25 121 36 120 68 C114 54 105 50 97 57 C92 46 82 46 77 57 C70 46 59 48 54 57 C47 51 43 56 40 68 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M74 26 Q81 18 89 25" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.2"/>
+        <path d="M57 37 Q80 30 102 37" fill="none" stroke="${lightColor}" stroke-width="3.8" stroke-linecap="round" opacity="0.55"/>
       `;
   }
 }
 
-function renderHeadLayer(headId) {
+function renderEyesAndFace(app, mood) {
+  const isFemale = app.gender === 'female';
+  const blushSvg = app.blush !== false
+    ? `
+      <ellipse cx="55" cy="83" rx="7.5" ry="4.4" fill="#FB7185" opacity="${mood === 'shy' ? '0.68' : '0.42'}"/>
+      <ellipse cx="105" cy="83" rx="7.5" ry="4.4" fill="#FB7185" opacity="${mood === 'shy' ? '0.68' : '0.42'}"/>
+    `
+    : '';
+
+  let eyesCore = '';
+  if (mood === 'shy') {
+    eyesCore = `
+      <path d="M57 71 L66 75 L57 79" fill="none" stroke="#2D231E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M103 71 L94 75 L103 79" fill="none" stroke="#2D231E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    `;
+  } else if (mood === 'happy' || app.eyeStyle === 'smile') {
+    eyesCore = `
+      <path d="M56 76 Q62 67 69 76" fill="none" stroke="#2D231E" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M91 76 Q98 67 104 76" fill="none" stroke="#2D231E" stroke-width="3.2" stroke-linecap="round"/>
+    `;
+  } else if (app.eyeStyle === 'sparkle') {
+    eyesCore = `
+      <ellipse cx="62" cy="74" rx="5.6" ry="6.6" fill="#2A211D"/>
+      <circle cx="60.2" cy="71.6" r="2.2" fill="#FFFFFF"/>
+      <circle cx="64.2" cy="76.5" r="1.2" fill="#FFFFFF"/>
+      <ellipse cx="98" cy="74" rx="5.6" ry="6.6" fill="#2A211D"/>
+      <circle cx="96.2" cy="71.6" r="2.2" fill="#FFFFFF"/>
+      <circle cx="100.2" cy="76.5" r="1.2" fill="#FFFFFF"/>
+      ${isFemale ? '<path d="M55 69 L52 67 M105 69 L108 67" stroke="#2A211D" stroke-width="2" stroke-linecap="round"/>' : ''}
+    `;
+  } else if (app.eyeStyle === 'gentle') {
+    eyesCore = `
+      <ellipse cx="62" cy="75" rx="4.6" ry="5.0" fill="#2A211D"/>
+      <circle cx="60.8" cy="73.2" r="1.7" fill="#FFFFFF"/>
+      <path d="M56 70 Q62 68 68 72" fill="none" stroke="#4A352A" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="98" cy="75" rx="4.6" ry="5.0" fill="#2A211D"/>
+      <circle cx="96.8" cy="73.2" r="1.7" fill="#FFFFFF"/>
+      <path d="M104 70 Q98 68 92 72" fill="none" stroke="#4A352A" stroke-width="2.2" stroke-linecap="round"/>
+    `;
+  } else {
+    // 經典動森圓亮豆豆眼
+    eyesCore = `
+      <ellipse cx="62" cy="74" rx="4.8" ry="5.8" fill="#261E1A"/>
+      <circle cx="60.5" cy="71.8" r="1.9" fill="#FFFFFF"/>
+      <circle cx="63.5" cy="76.4" r="0.9" fill="#FFFFFF" opacity="0.85"/>
+      <ellipse cx="98" cy="74" rx="4.8" ry="5.8" fill="#261E1A"/>
+      <circle cx="96.5" cy="71.8" r="1.9" fill="#FFFFFF"/>
+      <circle cx="99.5" cy="76.4" r="0.9" fill="#FFFFFF" opacity="0.85"/>
+      ${isFemale ? '<path d="M56 70 L53 68 M104 70 L107 68" stroke="#261E1A" stroke-width="2" stroke-linecap="round"/>' : ''}
+    `;
+  }
+
+  const glassesSvg = app.glasses
+    ? `
+      <g class="ac-glasses">
+        <circle cx="62" cy="74" r="11.5" fill="rgba(255,255,255,0.16)" stroke="#704B34" stroke-width="2.4"/>
+        <circle cx="98" cy="74" r="11.5" fill="rgba(255,255,255,0.16)" stroke="#704B34" stroke-width="2.4"/>
+        <path d="M73.5 74 Q80 71 86.5 74" fill="none" stroke="#704B34" stroke-width="2.3"/>
+        <path d="M55 68 L59 65" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+        <path d="M91 68 L95 65" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+      </g>
+    `
+    : '';
+
+  const mouthSvg =
+    mood === 'shy'
+      ? '<path d="M75 91 Q80 88 85 91" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round"/>'
+      : mood === 'happy'
+        ? '<path d="M73 88 Q80 96 87 88 Z" fill="#E06D62" stroke="#6E4435" stroke-width="1.8" stroke-linejoin="round"/>'
+        : '<path d="M74 89 Q80 94 86 89" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round"/>';
+
+  return `${blushSvg}${eyesCore}${glassesSvg}${mouthSvg}`;
+}
+
+function renderLegsAndBottom(outfitId, gender) {
+  const isSkirt = gender === 'female' && outfitId === 'outfit_basic';
+  const pantsColor =
+    outfitId === 'outfit_scrub'
+      ? '#115E59'
+      : outfitId === 'outfit_yukata'
+        ? '#0284C7'
+        : outfitId === 'outfit_hidden_haori'
+          ? '#1E293B'
+          : '#C7A882';
+
+  return `
+    <g class="ac-leg ac-leg-left">
+      <rect x="63" y="142" width="13" height="22" rx="6.5" fill="${pantsColor}"/>
+      <ellipse cx="69" cy="166" rx="9" ry="6" fill="#6D452B"/>
+      <ellipse cx="67" cy="164.5" rx="4" ry="1.8" fill="#A17153" opacity="0.65"/>
+    </g>
+    <g class="ac-leg ac-leg-right">
+      <rect x="84" y="142" width="13" height="22" rx="6.5" fill="${pantsColor}"/>
+      <ellipse cx="91" cy="166" rx="9" ry="6" fill="#6D452B"/>
+      <ellipse cx="89" cy="164.5" rx="4" ry="1.8" fill="#A17153" opacity="0.65"/>
+    </g>
+    ${
+      isSkirt
+        ? '<path d="M53 136 L107 136 L111 151 Q80 155 49 151 Z" fill="#D4A373" stroke="#A97C50" stroke-width="1.3"/>'
+        : ''
+    }
+  `;
+}
+
+function render3DOutfit(outfitId, uid) {
+  switch (outfitId) {
+    case 'outfit_scrub':
+      return `
+        <defs>
+          <linearGradient id="${uid}_out" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2DD4BF"/>
+            <stop offset="100%" stop-color="#0F766E"/>
+          </linearGradient>
+        </defs>
+        <path d="M52 111 C52 101 64 98 80 98 C96 98 108 101 108 111 L111 146 Q80 150 49 146 Z" fill="url(#${uid}_out)" stroke="#115E59" stroke-width="1.4"/>
+        <path d="M69 99 L80 114 L91 99" fill="#ECFDF5" stroke="#99F6E4" stroke-width="2"/>
+        <rect x="86" y="120" width="14" height="13" rx="3" fill="#0D9488" stroke="#99F6E4" stroke-width="1"/>
+        <rect x="88" y="115" width="10" height="5" rx="1.5" fill="#FFFFFF"/>
+      `;
+    case 'outfit_coat':
+      return `
+        <path d="M50 111 C50 101 64 98 80 98 C96 98 110 101 110 111 L113 148 Q80 152 47 148 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.6"/>
+        <path d="M70 99 L80 122 L90 99 Z" fill="#38BDF8"/>
+        <path d="M64 99 L75 123 L70 148 M96 99 L85 123 L90 148" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+        <circle cx="80" cy="130" r="2.2" fill="#94A3B8"/>
+        <circle cx="80" cy="139" r="2.2" fill="#94A3B8"/>
+      `;
+    case 'outfit_yukata':
+      return `
+        <defs>
+          <linearGradient id="${uid}_out" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#7DD3FC"/>
+            <stop offset="100%" stop-color="#0284C7"/>
+          </linearGradient>
+        </defs>
+        <path d="M51 111 C51 101 64 98 80 98 C96 98 109 101 109 111 L111 154 Q80 157 49 154 Z" fill="url(#${uid}_out)" stroke="#0369A1" stroke-width="1.4"/>
+        <path d="M68 99 L88 128 M92 99 L75 121" stroke="#FFFBEB" stroke-width="3.5" stroke-linecap="round"/>
+        <rect x="50" y="128" width="60" height="12" rx="4" fill="#F59E0B" stroke="#B45309" stroke-width="1.2"/>
+        <circle cx="62" cy="115" r="3" fill="#FDE68A" opacity="0.85"/>
+        <circle cx="97" cy="117" r="3" fill="#FDE68A" opacity="0.85"/>
+      `;
+    case 'outfit_hidden_haori':
+      return `
+        <path d="M50 111 C50 101 64 98 80 98 C96 98 110 101 110 111 L113 150 Q80 154 47 150 Z" fill="#1E3A5F" stroke="#0F172A" stroke-width="1.5"/>
+        <path d="M69 99 L80 120 L91 99 Z" fill="#FFFBEB"/>
+        <line x1="68" y1="100" x2="66" y2="149" stroke="#FBBF24" stroke-width="2.5"/>
+        <line x1="92" y1="100" x2="94" y2="149" stroke="#FBBF24" stroke-width="2.5"/>
+        <circle cx="80" cy="126" r="4.2" fill="#F59E0B"/>
+      `;
+    case 'outfit_basic':
+    default:
+      // 動森風湖水綠針織開襟外套＋米白內搭
+      return `
+        <defs>
+          <linearGradient id="${uid}_out" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4DB6AC"/>
+            <stop offset="100%" stop-color="#2B7A78"/>
+          </linearGradient>
+        </defs>
+        <path d="M52 111 C52 101 64 98 80 98 C96 98 108 101 108 111 L110 144 Q80 148 50 144 Z" fill="url(#${uid}_out)" stroke="#1F5F5B" stroke-width="1.4"/>
+        <path d="M71 99 L80 145 L89 99 Z" fill="#FFFDF7"/>
+        <path d="M70 99 L76 144 M90 99 L84 144" stroke="#1F5F5B" stroke-width="1.6"/>
+        <circle cx="73" cy="123" r="2" fill="#D97706"/>
+        <circle cx="74" cy="133" r="2" fill="#D97706"/>
+      `;
+  }
+}
+
+function renderArmsAndProp(handId, skinBase, outfitId) {
+  const sleeveColor =
+    outfitId === 'outfit_coat'
+      ? '#FFFFFF'
+      : outfitId === 'outfit_scrub'
+        ? '#14B8A6'
+        : outfitId === 'outfit_yukata'
+          ? '#38BDF8'
+          : outfitId === 'outfit_hidden_haori'
+            ? '#1E3A5F'
+            : '#3AAFA9';
+
+  let propSvg = '';
+  switch (handId) {
+    case 'hand_thermometer':
+      propSvg = `
+        <g transform="translate(113, 108) rotate(20)">
+          <rect x="0" y="0" width="9" height="30" rx="4.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6"/>
+          <rect x="2.2" y="7" width="4.6" height="10" rx="1" fill="#7DD3FC"/>
+          <circle cx="4.5" cy="24" r="2.4" fill="#EF4444"/>
+        </g>
+      `;
+      break;
+    case 'hand_notebook':
+      propSvg = `
+        <g transform="translate(108, 110) rotate(-10)">
+          <rect x="0" y="0" width="21" height="26" rx="4" fill="#34D399" stroke="#047857" stroke-width="1.6"/>
+          <path d="M10.5 7 V15 M6.5 11 H14.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+          <line x1="5" y1="20" x2="16" y2="20" stroke="#ECFDF5" stroke-width="1.8"/>
+        </g>
+      `;
+      break;
+    case 'hand_stethoscope':
+      propSvg = `
+        <path d="M66 101 C63 118 97 118 94 101" fill="none" stroke="#334155" stroke-width="3.2" stroke-linecap="round"/>
+        <line x1="80" y1="114" x2="80" y2="127" stroke="#334155" stroke-width="3"/>
+        <circle cx="80" cy="130" r="6" fill="#E2E8F0" stroke="#475569" stroke-width="2"/>
+      `;
+      break;
+    case 'hand_matcha':
+      propSvg = `
+        <g transform="translate(110, 110)">
+          <path d="M2 6 L19 6 L16 25 L5 25 Z" fill="#86EFAC" stroke="#15803D" stroke-width="1.6"/>
+          <rect x="1" y="2" width="19" height="4.5" rx="2.2" fill="#FFFFFF" stroke="#15803D" stroke-width="1.4"/>
+          <line x1="12" y1="-5" x2="10.5" y2="3" stroke="#16A34A" stroke-width="2.4" stroke-linecap="round"/>
+        </g>
+      `;
+      break;
+    case 'hand_hidden_omamori':
+      propSvg = `
+        <g transform="translate(110, 108)">
+          <path d="M3 6 L10 1 L17 6 L17 25 L3 25 Z" fill="#F43F5E" stroke="#9F1239" stroke-width="1.6"/>
+          <line x1="10" y1="-4" x2="10" y2="4" stroke="#FBBF24" stroke-width="2.2"/>
+          <rect x="7" y="10" width="6" height="9" rx="1" fill="#FEF3C7"/>
+        </g>
+      `;
+      break;
+    default:
+      break;
+  }
+
+  return `
+    <g class="ac-arm ac-arm-left">
+      <path d="M53 106 C44 111 40 123 43 131" fill="none" stroke="${sleeveColor}" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="43" cy="133" r="5.8" fill="${skinBase}"/>
+    </g>
+    <g class="ac-arm ac-arm-right">
+      <path d="M107 106 C116 111 120 123 117 131" fill="none" stroke="${sleeveColor}" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="117" cy="133" r="5.8" fill="${skinBase}"/>
+      ${propSvg}
+    </g>
+  `;
+}
+
+function render3DHeadgear(headId) {
   switch (headId) {
     case 'head_cap':
       return `
-        <path d="M48 33 L55 17 L85 17 L92 33 Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M67 21 H73 V29 H67 Z M65 23 H75 V27 H65 Z" fill="#EF4444"/>
+        <g transform="translate(0, -3)">
+          <path d="M56 35 L63 18 L97 18 L104 35 Q80 39 56 35 Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M77 22 H83 V31 H77 Z M75 24.5 H85 V28.5 H75 Z" fill="#EF4444"/>
+        </g>
       `;
     case 'head_straw':
       return `
-        <ellipse cx="70" cy="31" rx="38" ry="8" fill="#FCD34D" stroke="#D97706" stroke-width="2"/>
-        <path d="M47 30 C48 15 92 15 93 30 Z" fill="#FDE68A" stroke="#D97706" stroke-width="2"/>
-        <path d="M48 27 Q70 31 92 27" fill="none" stroke="#EF4444" stroke-width="3.5"/>
+        <g transform="translate(0, -2)">
+          <ellipse cx="80" cy="34" rx="46" ry="10" fill="#FCD34D" stroke="#B45309" stroke-width="1.8"/>
+          <path d="M52 33 C54 13 106 13 108 33 Z" fill="#FDE68A" stroke="#B45309" stroke-width="1.8"/>
+          <path d="M53 29 Q80 34 107 29" fill="none" stroke="#EF4444" stroke-width="4"/>
+        </g>
       `;
     case 'head_mirror':
       return `
-        <path d="M43 37 Q70 28 97 37" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="70" cy="31" r="10" fill="#E2E8F0" stroke="#475569" stroke-width="2.5"/>
-        <circle cx="70" cy="31" r="3" fill="#475569"/>
+        <path d="M46 43 Q80 33 114 43" fill="none" stroke="#334155" stroke-width="4.2" stroke-linecap="round"/>
+        <circle cx="80" cy="36" r="11" fill="#F1F5F9" stroke="#475569" stroke-width="2.4"/>
+        <circle cx="80" cy="36" r="3.5" fill="#475569"/>
+        <circle cx="76.5" cy="32.5" r="2.2" fill="#FFFFFF"/>
       `;
     case 'head_hidden_kitsune':
       return `
-        <g transform="translate(80, 12) rotate(14)">
-          <path d="M0 16 L4 2 L12 10 L20 2 L24 16 C22 25 2 25 0 16 Z" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.8"/>
-          <path d="M5 14 L9 12 M15 12 L19 14" stroke="#DC2626" stroke-width="1.8" stroke-linecap="round"/>
-          <circle cx="12" cy="18" r="1.5" fill="#1E293B"/>
+        <g transform="translate(95, 12) rotate(15)">
+          <path d="M0 17 L5 2 L14 11 L23 2 L28 17 C25 28 3 28 0 17 Z" fill="#FFFFFF" stroke="#DC2626" stroke-width="1.8"/>
+          <path d="M6 15 L10 13 M18 13 L22 15" stroke="#DC2626" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="14" cy="20" r="1.8" fill="#1E293B"/>
         </g>
       `;
     case 'head_hidden_crown':
       return `
-        <path d="M52 29 L55 14 L64 22 L70 11 L76 22 L85 14 L88 29 Z" fill="#FBBF24" stroke="#B45309" stroke-width="2" stroke-linejoin="round"/>
-        <circle cx="70" cy="23" r="2.5" fill="#EF4444"/>
+        <path d="M59 31 L63 13 L73 22 L80 10 L87 22 L97 13 L101 31 Z" fill="#FBBF24" stroke="#B45309" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="80" cy="24" r="3" fill="#EF4444"/>
+        <circle cx="69" cy="25" r="2" fill="#38BDF8"/>
+        <circle cx="91" cy="25" r="2" fill="#38BDF8"/>
       `;
-    case 'head_none':
     default:
       return '';
   }
 }
 
-function renderHandLayer(handId) {
-  switch (handId) {
-    case 'hand_thermometer':
-      return `
-        <g transform="translate(96, 84) rotate(22)">
-          <rect x="0" y="0" width="8" height="28" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8"/>
-          <rect x="2" y="7" width="4" height="9" rx="1" fill="#BAE6FD"/>
-          <circle cx="4" cy="23" r="2.2" fill="#EF4444"/>
-        </g>
-      `;
-    case 'hand_notebook':
-      return `
-        <g transform="translate(95, 88) rotate(-8)">
-          <rect x="0" y="0" width="20" height="25" rx="3" fill="#34D399" stroke="#047857" stroke-width="1.8"/>
-          <path d="M10 6 V14 M6 10 H14" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
-          <line x1="5" y1="19" x2="15" y2="19" stroke="#ECFDF5" stroke-width="1.8"/>
-        </g>
-      `;
-    case 'hand_stethoscope':
-      return `
-        <path d="M56 80 C54 96 86 96 84 80" fill="none" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
-        <path d="M70 92 L70 105" stroke="#1E293B" stroke-width="3"/>
-        <circle cx="70" cy="108" r="6" fill="#CBD5E1" stroke="#334155" stroke-width="2"/>
-      `;
-    case 'hand_matcha':
-      return `
-        <g transform="translate(96, 90)">
-          <path d="M2 5 L18 5 L15 24 L5 24 Z" fill="#86EFAC" stroke="#15803D" stroke-width="1.8"/>
-          <rect x="1" y="2" width="18" height="4" rx="2" fill="#FFFFFF" stroke="#15803D" stroke-width="1.5"/>
-          <line x1="11" y1="-5" x2="10" y2="3" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round"/>
-        </g>
-      `;
-    case 'hand_hidden_omamori':
-      return `
-        <g transform="translate(96, 86)">
-          <path d="M4 6 L10 1 L16 6 L16 24 L4 24 Z" fill="#F43F5E" stroke="#9F1239" stroke-width="1.8"/>
-          <line x1="10" y1="-3" x2="10" y2="5" stroke="#FBBF24" stroke-width="2"/>
-          <rect x="7" y="10" width="6" height="9" rx="1" fill="#FEF3C7"/>
-        </g>
-      `;
-    case 'hand_none':
-    default:
-      return '';
+/**
+ * 獨立渲染隨行小夥伴 3D 黏土風精靈（可在小鎮跟隨主角走動）
+ */
+export function renderBuddySpriteSVG(buddyId, className = 'ac-buddy-svg') {
+  if (!buddyId || buddyId === 'buddy_none') return '';
+  const uid = `bdy_${++svgSeq}`;
+
+  if (buddyId === 'buddy_shiba') {
+    return `
+      <svg viewBox="0 0 90 95" class="${className}" role="img" aria-label="柴犬夥伴">
+        <defs>
+          <radialGradient id="${uid}_fur" cx="35%" cy="28%" r="70%">
+            <stop offset="0%" stop-color="#FCD34D"/>
+            <stop offset="55%" stop-color="#F59E0B"/>
+            <stop offset="100%" stop-color="#C26D0B"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="45" cy="86" rx="24" ry="6" fill="rgba(66,46,28,0.22)"/>
+        <!-- 捲捲柴犬尾巴 -->
+        <circle cx="68" cy="63" r="8.5" fill="#FEF3C7" stroke="#C26D0B" stroke-width="1.4"/>
+        <!-- 圓潤身體 -->
+        <ellipse cx="45" cy="67" rx="20" ry="16" fill="url(#${uid}_fur)"/>
+        <ellipse cx="45" cy="70" rx="12" ry="11" fill="#FFFBEB"/>
+        <!-- 紅領巾 -->
+        <path d="M29 56 Q45 65 61 56 L55 64 Q45 69 35 64 Z" fill="#EF4444"/>
+        <!-- 大頭與三角耳 -->
+        <polygon points="21,34 25,11 39,25" fill="url(#${uid}_fur)" stroke="#B45309" stroke-width="1.2"/>
+        <polygon points="25,30 27,16 35,25" fill="#FEF3C7"/>
+        <polygon points="69,34 65,11 51,25" fill="url(#${uid}_fur)" stroke="#B45309" stroke-width="1.2"/>
+        <polygon points="65,30 63,16 55,25" fill="#FEF3C7"/>
+        <ellipse cx="45" cy="39" rx="25" ry="21" fill="url(#${uid}_fur)"/>
+        <ellipse cx="45" cy="45" rx="17" ry="12" fill="#FFFBEB"/>
+        <circle cx="36" cy="31" r="3" fill="#FFFBEB"/>
+        <circle cx="54" cy="31" r="3" fill="#FFFBEB"/>
+        <!-- 豆豆眼與笑臉 -->
+        <circle cx="35" cy="37" r="3.2" fill="#261E1A"/>
+        <circle cx="34.2" cy="35.9" r="1.1" fill="#FFFFFF"/>
+        <circle cx="55" cy="37" r="3.2" fill="#261E1A"/>
+        <circle cx="54.2" cy="35.9" r="1.1" fill="#FFFFFF"/>
+        <ellipse cx="45" cy="42" rx="3.4" ry="2.5" fill="#261E1A"/>
+        <path d="M40 46 Q45 51 50 46" fill="none" stroke="#261E1A" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    `;
   }
-}
 
-function renderBuddyLayer(buddyId) {
-  switch (buddyId) {
-    case 'buddy_shiba':
-      return `
-        <g transform="translate(8, 92)">
-          <ellipse cx="16" cy="22" rx="13" ry="12" fill="#F59E0B" stroke="#B45309" stroke-width="1.6"/>
-          <polygon points="6,14 9,4 14,12" fill="#F59E0B" stroke="#B45309" stroke-width="1.4"/>
-          <polygon points="26,14 23,4 18,12" fill="#F59E0B" stroke="#B45309" stroke-width="1.4"/>
-          <ellipse cx="16" cy="25" rx="8" ry="6" fill="#FEF3C7"/>
-          <circle cx="12" cy="20" r="1.6" fill="#1E293B"/>
-          <circle cx="20" cy="20" r="1.6" fill="#1E293B"/>
-          <circle cx="16" cy="23" r="1.8" fill="#1E293B"/>
-        </g>
-      `;
-    case 'buddy_cat':
-      return `
-        <g transform="translate(8, 90)">
-          <ellipse cx="16" cy="23" rx="12" ry="13" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.6"/>
-          <polygon points="7,14 9,5 14,12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
-          <polygon points="25,14 23,5 18,12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
-          <rect x="8" y="25" width="16" height="3.5" rx="1.5" fill="#EF4444"/>
-          <circle cx="16" cy="28" r="2.5" fill="#FBBF24"/>
-          <circle cx="12" cy="19" r="1.5" fill="#1E293B"/>
-          <circle cx="20" cy="19" r="1.5" fill="#1E293B"/>
-        </g>
-      `;
-    case 'buddy_hidden_daruma':
-      return `
-        <g transform="translate(9, 93)">
-          <circle cx="15" cy="19" r="13" fill="#DC2626" stroke="#991B1B" stroke-width="1.8"/>
-          <ellipse cx="15" cy="16" rx="8" ry="6" fill="#FEF3C7"/>
-          <circle cx="12" cy="16" r="1.8" fill="#1E293B"/>
-          <circle cx="18" cy="16" r="1.8" fill="#1E293B"/>
-          <path d="M9 13 Q12 11 14 13 M16 13 Q18 11 21 13" stroke="#1E293B" stroke-width="1.5" fill="none"/>
-          <path d="M10 25 H20" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round"/>
-        </g>
-      `;
-    case 'buddy_none':
-    default:
-      return '';
+  if (buddyId === 'buddy_cat') {
+    return `
+      <svg viewBox="0 0 90 95" class="${className}" role="img" aria-label="招財貓夥伴">
+        <defs>
+          <radialGradient id="${uid}_cat" cx="35%" cy="28%" r="70%">
+            <stop offset="0%" stop-color="#FFFFFF"/>
+            <stop offset="75%" stop-color="#F8FAFC"/>
+            <stop offset="100%" stop-color="#CBD5E1"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="45" cy="86" rx="23" ry="6" fill="rgba(66,46,28,0.22)"/>
+        <ellipse cx="45" cy="67" rx="19" ry="16" fill="url(#${uid}_cat)" stroke="#CBD5E1" stroke-width="1.2"/>
+        <polygon points="22,35 25,12 39,25" fill="url(#${uid}_cat)" stroke="#CBD5E1" stroke-width="1.2"/>
+        <polygon points="25,31 27,17 35,25" fill="#FDA4AF"/>
+        <polygon points="68,35 65,12 51,25" fill="#F59E0B" stroke="#B45309" stroke-width="1.2"/>
+        <ellipse cx="45" cy="40" rx="24" ry="20" fill="url(#${uid}_cat)" stroke="#CBD5E1" stroke-width="1.2"/>
+        <circle cx="31" cy="27" r="7" fill="#334155" opacity="0.85"/>
+        <circle cx="58" cy="28" r="6" fill="#F59E0B" opacity="0.85"/>
+        <rect x="29" y="56" width="32" height="5" rx="2.5" fill="#EF4444"/>
+        <circle cx="45" cy="61" r="4.2" fill="#FBBF24" stroke="#B45309" stroke-width="1"/>
+        <circle cx="36" cy="39" r="3" fill="#261E1A"/>
+        <circle cx="35.2" cy="38" r="1" fill="#FFFFFF"/>
+        <circle cx="54" cy="39" r="3" fill="#261E1A"/>
+        <circle cx="53.2" cy="38" r="1" fill="#FFFFFF"/>
+        <polygon points="43,43 47,43 45,45.5" fill="#FB7185"/>
+        <path d="M40 47 Q45 50 50 47" fill="none" stroke="#261E1A" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    `;
   }
-}
 
-export function renderAdventurerSVG(equipped = {}, mood = 'normal') {
-  const head = equipped.head || 'head_none';
-  const outfit = equipped.outfit || 'outfit_basic';
-  const hand = equipped.hand || 'hand_none';
-  const buddy = equipped.buddy || 'buddy_none';
-
-  const eyesSvg =
-    mood === 'shy'
-      ? `
-        <path d="M55 56 L61 59 L55 62" fill="none" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M85 56 L79 59 L85 62" fill="none" stroke="#1E293B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <ellipse cx="52" cy="64" rx="5.5" ry="3.2" fill="#FDA4AF" opacity="0.9"/>
-        <ellipse cx="88" cy="64" rx="5.5" ry="3.2" fill="#FDA4AF" opacity="0.9"/>
-        <path d="M65 67 Q70 63 75 67" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
-      `
-      : mood === 'happy'
-        ? `
-        <path d="M54 58 Q58 53 62 58" fill="none" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M78 58 Q82 53 86 58" fill="none" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
-        <ellipse cx="52" cy="63" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.75"/>
-        <ellipse cx="88" cy="63" rx="4.5" ry="2.6" fill="#FDA4AF" opacity="0.75"/>
-        <path d="M64 65 Q70 72 76 65" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
-      `
-        : `
-        <circle cx="58" cy="58" r="3.4" fill="#1E293B"/>
-        <circle cx="59.2" cy="56.8" r="1.1" fill="#FFFFFF"/>
-        <circle cx="82" cy="58" r="3.4" fill="#1E293B"/>
-        <circle cx="83.2" cy="56.8" r="1.1" fill="#FFFFFF"/>
-        <ellipse cx="52" cy="63" rx="4.2" ry="2.4" fill="#FDA4AF" opacity="0.65"/>
-        <ellipse cx="88" cy="63" rx="4.2" ry="2.4" fill="#FDA4AF" opacity="0.65"/>
-        <path d="M65 65 Q70 70 75 65" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
-      `;
-
+  // buddy_hidden_daruma
   return `
-    <svg viewBox="0 0 140 140" class="adventurer-svg" role="img" aria-label="日語學習冒險者">
-      <!-- 柔和背景圓 -->
-      <circle cx="70" cy="74" r="56" fill="#E6F6F4" opacity="0.9"/>
-      <circle cx="70" cy="74" r="49" fill="#FFFFFF" opacity="0.55"/>
-
-      <!-- 身體／服裝層 -->
-      ${renderOutfitLayer(outfit)}
-
-      <!-- 頸部與頭部 -->
-      <rect x="64" y="71" width="12" height="10" rx="4" fill="#FDE2C8"/>
-      <circle cx="70" cy="55" r="24" fill="#FFEDD5" stroke="#E5B89B" stroke-width="1.5"/>
-
-      <!-- 可愛頭髮 -->
-      <path d="M45 53 C45 33 58 27 70 27 C82 27 95 33 95 53 C91 45 84 41 77 44 C73 39 65 39 60 44 C54 41 48 45 45 53 Z" fill="#334155"/>
-
-      <!-- 表情 -->
-      ${eyesSvg}
-
-      <!-- 頭飾層 -->
-      ${renderHeadLayer(head)}
-
-      <!-- 手持道具層 -->
-      ${renderHandLayer(hand)}
-
-      <!-- 身旁小夥伴層 -->
-      ${renderBuddyLayer(buddy)}
+    <svg viewBox="0 0 90 95" class="${className}" role="img" aria-label="達磨夥伴">
+      <defs>
+        <radialGradient id="${uid}_drm" cx="35%" cy="28%" r="70%">
+          <stop offset="0%" stop-color="#FB7185"/>
+          <stop offset="50%" stop-color="#DC2626"/>
+          <stop offset="100%" stop-color="#881337"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="45" cy="86" rx="24" ry="6" fill="rgba(66,46,28,0.24)"/>
+      <ellipse cx="45" cy="54" rx="28" ry="31" fill="url(#${uid}_drm)" stroke="#7F1D1D" stroke-width="1.5"/>
+      <ellipse cx="45" cy="44" rx="19" ry="14" fill="#FEF3C7"/>
+      <path d="M31 37 Q37 33 42 38 M48 38 Q53 33 59 37" fill="none" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="37" cy="44" r="3.4" fill="#1E293B"/>
+      <circle cx="53" cy="44" r="3.4" fill="#1E293B"/>
+      <path d="M38 51 Q45 48 52 51" fill="none" stroke="#991B1B" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M31 66 Q45 72 59 66 M34 73 Q45 78 56 73" fill="none" stroke="#FBBF24" stroke-width="3" stroke-linecap="round"/>
     </svg>
   `;
+}
+
+/**
+ * 渲染動物森友會 3D 黏土風主角全身 SVG
+ */
+export function renderVillagerSVG(
+  appearance = {},
+  equipped = {},
+  { mood = 'normal', showBackdrop = false, includeBuddy = false, className = 'ac-villager-svg' } = {}
+) {
+  const uid = `acv_${++svgSeq}`;
+  const app = {
+    gender: appearance.gender || 'female',
+    hairStyle: appearance.hairStyle || 'bob_cute',
+    hairColor: appearance.hairColor || 'chestnut',
+    skinTone: appearance.skinTone || 'warm',
+    eyeStyle: appearance.eyeStyle || 'round',
+    glasses: appearance.glasses !== undefined ? Boolean(appearance.glasses) : true,
+    blush: appearance.blush !== undefined ? Boolean(appearance.blush) : true,
+  };
+
+  const hair = getHairPalette(app.hairColor);
+  const skin = getSkinPalette(app.skinTone);
+  const headId = equipped.head || 'head_none';
+  const outfitId = equipped.outfit || 'outfit_basic';
+  const handId = equipped.hand || 'hand_none';
+  const buddyId = equipped.buddy || 'buddy_none';
+
+  return `
+    <svg viewBox="0 0 160 185" class="${className}" role="img" aria-label="動物森友會風日語旅人">
+      <defs>
+        <radialGradient id="${uid}_skin" cx="36%" cy="28%" r="70%">
+          <stop offset="0%" stop-color="${skin.light}"/>
+          <stop offset="62%" stop-color="${skin.base}"/>
+          <stop offset="100%" stop-color="${skin.shadow}"/>
+        </radialGradient>
+        <radialGradient id="${uid}_hair" cx="35%" cy="25%" r="72%">
+          <stop offset="0%" stop-color="${hair.light}"/>
+          <stop offset="58%" stop-color="${hair.base}"/>
+          <stop offset="100%" stop-color="${hair.dark}"/>
+        </radialGradient>
+      </defs>
+
+      ${
+        showBackdrop
+          ? `
+          <circle cx="80" cy="94" r="72" fill="#ECFDF5" opacity="0.9"/>
+          <circle cx="80" cy="94" r="61" fill="#FFFFFF" opacity="0.65"/>
+        `
+          : ''
+      }
+
+      <!-- 腳底柔和環境陰影 -->
+      <ellipse cx="80" cy="171" rx="34" ry="8.5" fill="rgba(66,46,28,0.22)"/>
+
+      <!-- 後髮層 -->
+      ${renderBackHair(app.hairStyle, `${uid}_hair`, hair.dark)}
+
+      <!-- 雙腿與圓頭鞋（走路時擺動） -->
+      ${renderLegsAndBottom(outfitId, app.gender)}
+
+      <!-- 雙手與手持道具 -->
+      ${renderArmsAndProp(handId, skin.base, outfitId)}
+
+      <!-- 身體與服裝層 -->
+      ${render3DOutfit(outfitId, uid)}
+
+      <!-- 頸部 -->
+      <rect x="72" y="92" width="16" height="12" rx="6" fill="${skin.shadow}"/>
+
+      <!-- 圓潤耳朵 -->
+      <circle cx="42" cy="75" r="8.5" fill="url(#${uid}_skin)"/>
+      <circle cx="43" cy="75" r="4" fill="#F4A28C" opacity="0.45"/>
+      <circle cx="118" cy="75" r="8.5" fill="url(#${uid}_skin)"/>
+      <circle cx="117" cy="75" r="4" fill="#F4A28C" opacity="0.45"/>
+
+      <!-- 動森風大圓頭 -->
+      <ellipse cx="80" cy="70" rx="38" ry="34" fill="url(#${uid}_skin)" stroke="${skin.shadow}" stroke-width="1.2"/>
+
+      <!-- 招牌動森圓鼻子（立體小高光） -->
+      <ellipse cx="80" cy="79" rx="5.2" ry="4" fill="${skin.nose}"/>
+      <ellipse cx="78.6" cy="77.7" rx="1.8" ry="1.1" fill="#FFFFFF" opacity="0.55"/>
+
+      <!-- 表情、腮紅與圓眼鏡 -->
+      ${renderEyesAndFace(app, mood)}
+
+      <!-- 前瀏海與頂髮層 -->
+      ${renderFrontHair(app.hairStyle, `${uid}_hair`, hair.light, hair.dark)}
+
+      <!-- 頭飾層 -->
+      ${render3DHeadgear(headId)}
+
+      ${
+        includeBuddy && buddyId !== 'buddy_none'
+          ? `<g transform="translate(106, 114) scale(0.62)">${renderBuddySpriteSVG(buddyId).replace(/<\/?svg[^>]*>/g, '')}</g>`
+          : ''
+      }
+    </svg>
+  `;
+}
+
+/**
+ * 向下相容舊呼叫點（裝備背包縮圖等）
+ */
+export function renderAdventurerSVG(equipped = {}, mood = 'normal', appearance = {}) {
+  return renderVillagerSVG(appearance, equipped, {
+    mood,
+    showBackdrop: true,
+    includeBuddy: true,
+    className: 'adventurer-svg ac-villager-svg',
+  });
 }

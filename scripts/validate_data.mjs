@@ -329,6 +329,70 @@ function validateDayFiles() {
               }
             }
           }
+          if (dlg.comprehension !== undefined) {
+            if (!Array.isArray(dlg.comprehension) || dlg.comprehension.length === 0) {
+              addError(relPath, `${ctx}.comprehension 若提供則必須為非空陣列`);
+            } else {
+              for (let q = 0; q < dlg.comprehension.length; q++) {
+                const cq = dlg.comprehension[q];
+                const qctx = `${ctx}.comprehension[${q}]`;
+                for (const f of ['id', 'question', 'explanation']) {
+                  if (!isNonEmptyString(cq?.[f])) {
+                    addError(relPath, `${qctx} 缺少欄位或為空：${f}`);
+                  }
+                }
+                if (isNonEmptyString(cq?.id)) {
+                  if (globalIdMap.has(cq.id)) {
+                    addError(relPath, `Comprehension ID 重複："${cq.id}"（已出現在 ${globalIdMap.get(cq.id)}）`);
+                  } else {
+                    globalIdMap.set(cq.id, relPath);
+                  }
+                }
+                if (!Array.isArray(cq?.options) || cq.options.length < 3 || !cq.options.every(isNonEmptyString)) {
+                  addError(relPath, `${qctx}.options 必須為至少 3 個非空字串選項`);
+                } else if (
+                  typeof cq.answerIndex !== 'number' ||
+                  cq.answerIndex < 0 ||
+                  cq.answerIndex >= cq.options.length
+                ) {
+                  addError(relPath, `${qctx}.answerIndex 無效：${cq?.answerIndex}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 6. Validate grammarQuizzes (B2: N5 助詞／文法選擇題)
+    if (data.grammarQuizzes !== undefined) {
+      if (!Array.isArray(data.grammarQuizzes) || data.grammarQuizzes.length < 3) {
+        addError(relPath, 'grammarQuizzes 必須為至少 3 題的陣列');
+      } else {
+        for (let i = 0; i < data.grammarQuizzes.length; i++) {
+          const gq = data.grammarQuizzes[i];
+          const gctx = `grammarQuizzes[${i}] (${gq?.id || 'no-id'})`;
+          for (const f of ['id', 'tag', 'questionJa', 'questionKana', 'questionZh', 'explanation']) {
+            if (!isNonEmptyString(gq?.[f])) {
+              addError(relPath, `${gctx} 缺少欄位或為空：${f}`);
+            }
+          }
+          if (isNonEmptyString(gq?.id)) {
+            if (globalIdMap.has(gq.id)) {
+              addError(relPath, `GrammarQuiz ID 重複："${gq.id}"（已出現在 ${globalIdMap.get(gq.id)}）`);
+            } else {
+              globalIdMap.set(gq.id, relPath);
+            }
+          }
+          if (!Array.isArray(gq?.options) || gq.options.length !== 4 || !gq.options.every(isNonEmptyString)) {
+            addError(relPath, `${gctx}.options 必須為 4 個非空字串選項`);
+          } else if (
+            typeof gq.answerIndex !== 'number' ||
+            gq.answerIndex < 0 ||
+            gq.answerIndex >= gq.options.length
+          ) {
+            addError(relPath, `${gctx}.answerIndex 無效：${gq?.answerIndex}`);
+          }
         }
       }
     }

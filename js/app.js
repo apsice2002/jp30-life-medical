@@ -1,6 +1,7 @@
 /**
- * 30 天日語「生活溝通＋醫療問診聽力」主程式
- * 含 Phase 2.5：AI 3 段語速鎖定、RPG 冒險者紙娃娃與單字裝備、每日 4 格微任務、聽音快篩與弱點 3 連勝清剿
+ * 30 天日語「生活溝通＋醫療問診聽力＋N5 滿分」主程式
+ * 含動物森友會 3D 微縮診所＆小鎮沙盒（自由走動＋傢俱擺設）、角色男女外型捏臉、
+ * 回合制打怪 Boss 戰、Web Audio 連擊音效與 N5（漢字讀音／助詞文法／聽讀理解）全套特訓
  */
 
 import {
@@ -33,21 +34,60 @@ import {
 import {
   EQUIPMENT_SLOTS,
   EQUIPMENT_CATALOG,
+  APPEARANCE_OPTIONS,
   getLevelInfo,
   getActiveTitle,
   isItemUnlocked,
+  getEquipmentPerks,
   rollMysteryChest,
   pickAdventurerLine,
   renderAdventurerSVG,
+  renderVillagerSVG,
+  renderBuddySpriteSVG,
 } from './adventurer.js';
-import { buildAudioQuizQuestions } from './quiz.js';
+import {
+  buildAudioQuizQuestions,
+  buildKanjiReadingQuestions,
+  buildGrammarQuizQuestions,
+  buildBattleDeck,
+} from './quiz.js';
 import { getVocabIcon } from './iconMapper.js';
+import {
+  setSfxEnabled,
+  playComboChime,
+  playCritHit,
+  playWrongThud,
+  playUltimateReady,
+  playUltimateCast,
+  playFootstep,
+  playFurniturePlace,
+  playCoinJingle,
+  playVictoryFanfare,
+  playBubblePop,
+  spawnFloatingText,
+  spawnConfetti,
+} from './sfx.js';
+import {
+  FURNITURE_CATALOG,
+  getFurnitureById,
+  renderFurnitureSVG,
+  renderZoneBackdropSVG,
+} from './town.js';
+import {
+  MONSTER_CATALOG,
+  getMonsterById,
+  pickBattleMonster,
+  renderMonsterSVG,
+} from './battle.js';
+
+const initialUser = loadState();
+setSfxEnabled(initialUser.settings.soundEnabled !== false);
 
 const appState = {
-  user: loadState(),
+  user: initialUser,
   syllabus: null,
   daysCache: new Map(), // dayNumber -> dayData
-  activeTab: 'today', // 'today' | 'vocab' | 'map' | 'weak' | 'settings'
+  activeTab: 'today', // 'today' | 'vocab' | 'sentences' | 'map' | 'weak' | 'settings'
   vocabFilterDay: 'current', // 'current' | 'all' | number
   vocabFilterTrack: 'all', // 'all' | 'life' | 'medical'
   vocabSearch: '',
@@ -57,21 +97,36 @@ const appState = {
   availableVoices: [],
   toastTimer: null,
 
-  // Phase 2.5 互動狀態（非持久化）
+  // 動森沙盒與角色互動狀態（非持久化）
   advMood: 'normal',
-  advBubble: null, // { kana, zh, flipped }
+  advBubble: null, // { tag, kana, zh }
   advTapTimestamps: [],
   advBounceTimer: null,
   bagActiveSlot: 'head',
+  shopFilter: 'all', // 'all' | 'clinic' | 'town'
+  townExpanded: false,
+  townEditMode: false,
+  selectedFurnUid: null,
+  draggingFurn: null, // { uid, rect }
+  walkTarget: null, // { x, y, portalZone, onArriveFurn }
+  heldDirs: new Set(), // 'up' | 'down' | 'left' | 'right'
+  buddyPos: { x: 44, y: 76, dir: 1 },
+  walkRafId: null,
+  lastWalkTs: 0,
+
+  // 今日 N5 助詞文法＆讀解作答暫存
+  grammarAnswers: {}, // { [gqId]: chosenIdx }
+  compAnswers: {}, // { [cqId]: chosenIdx }
+
   sessionPlayedLife: new Set(),
   sessionPlayedMed: new Set(),
 
   // Modal 狀態
-  activeModal: null, // null | 'bag' | 'quiz' | 'chest' | 'print' | 'fullscreen-player'
-  quiz: null, // { mode: 'daily'|'weak', questions, index, score, combo, maxCombo, answered, selectedIdx, masteredWords, timerId, timeLeft }
+  activeModal: null, // null | 'bag' | 'creator' | 'shop' | 'dex' | 'quiz' | 'chest' | 'print' | 'fullscreen-player'
+  quiz: null,
   chestReward: null, // { reward, opened }
-  printModal: null, // { showKanji, showMeaning, mono, autoFill, fillerWords }
-  blindPlayer: null, // { rawItems, playlist, index, phase, paused }
+  printModal: null,
+  blindPlayer: null,
   wakeLockSentinel: null,
 };
 
@@ -187,6 +242,19 @@ function getAllLoadedPatterns() {
   return list;
 }
 
+function getAllLoadedGrammarQuizzes() {
+  const list = [];
+  const days = [...appState.daysCache.keys()].sort((a, b) => a - b);
+  for (const d of days) {
+    const dayData = appState.daysCache.get(d);
+    if (!dayData || !Array.isArray(dayData.grammarQuizzes)) continue;
+    for (const g of dayData.grammarQuizzes) {
+      list.push({ ...g, day: dayData.day });
+    }
+  }
+  return list;
+}
+
 function isWeakVocab(id) {
   return appState.user.weakVocabIds.includes(id);
 }
@@ -232,7 +300,7 @@ function toggleWeakPattern(id) {
 }
 
 /* ==========================================================================
-   XP、連勝、護盾與每日 4 格微任務管理
+   XP、日幣（円）、連勝、護盾與每日 4 格微任務管理
    ========================================================================== */
 
 function getDayTasks(dayNum) {
@@ -269,30 +337,35 @@ function completeMicroTask(dayNum, taskKey, silent = false) {
   const prevLevel = getLevelInfo(appState.user.xp).level;
   tasks[taskKey] = true;
   appState.user.xp += 25;
+  appState.user.coins = (appState.user.coins || 0) + 60;
   touchActivityAndNotify();
 
   const doneCount = countCompletedDayTasks(dayNum);
   let chestDrop = null;
 
   if (doneCount === 4) {
+    appState.user.coins += 80;
     if (!appState.user.completedDays.includes(dayNum)) {
       appState.user.completedDays.push(dayNum);
     }
     chestDrop = rollMysteryChest(appState.user, 'daily');
+    playVictoryFanfare();
+  } else {
+    playCoinJingle();
   }
 
   persistUser();
 
   const newLevel = getLevelInfo(appState.user.xp).level;
   if (doneCount === 4) {
-    showToast(`🎉 今日 4 格微任務全達成（+100 XP）！Day ${dayNum} 自動打卡完成！`, 4000);
+    showToast(`🎉 今日 4 格微任務全達成（+100 XP・+140 円）！Day ${dayNum} 自動打卡完成！`, 4000);
     if (chestDrop && !appState.activeModal) {
       setTimeout(() => openChestModal(chestDrop), 500);
     }
   } else if (newLevel > prevLevel) {
-    showToast(`⬆️ 恭喜升級至 Lv.${newLevel}！（+25 XP）`, 3400);
+    showToast(`⬆️ 恭喜升級至 Lv.${newLevel}！（+25 XP・+60 円）`, 3400);
   } else if (!silent) {
-    showToast(`⚡ 微任務達成！獲得 +25 XP（${doneCount}/4）`, 2600);
+    showToast(`⚡ 微任務達成！獲得 +25 XP・+60 円（${doneCount}/4）`, 2600);
   }
   return true;
 }
@@ -305,6 +378,7 @@ function toggleDayCheckin(dayNum) {
     showToast(`已取消 Day ${dayNum} 打卡`);
   } else {
     list.push(dayNum);
+    playVictoryFanfare();
     touchActivityAndNotify();
     showToast(`🎉 Day ${dayNum} 學習打卡完成！`);
   }
@@ -930,53 +1004,670 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
   `;
 }
 
+/* ==========================================================================
+   動物森友會 3D 箱庭沙盒：自由走動、夥伴跟隨、傢俱擺設與互動引擎
+   ========================================================================== */
+
+function getCurrentZone() {
+  return appState.user.town?.currentZone === 'town' ? 'town' : 'clinic';
+}
+
+function getZonePlacements(zone = getCurrentZone()) {
+  return appState.user.town.placements[zone] || [];
+}
+
+function getUnplacedOwnedFurniture() {
+  const placedSet = new Set([
+    ...(appState.user.town.placements.clinic || []).map((p) => p.itemId),
+    ...(appState.user.town.placements.town || []).map((p) => p.itemId),
+  ]);
+  return appState.user.town.ownedFurnitureIds
+    .filter((id) => !placedSet.has(id))
+    .map((id) => getFurnitureById(id))
+    .filter(Boolean);
+}
+
+function showStageBubble({ tag = '', kana = '', zh = '' }) {
+  appState.advBubble = { tag, kana, zh };
+  const stage = document.getElementById('ac-stage-frame');
+  if (!stage) return;
+  let bubbleEl = document.getElementById('ac-stage-bubble');
+  if (!bubbleEl) {
+    bubbleEl = document.createElement('div');
+    bubbleEl.id = 'ac-stage-bubble';
+    bubbleEl.className = 'ac-stage-bubble';
+    bubbleEl.dataset.action = 'dismiss-stage-bubble';
+    stage.appendChild(bubbleEl);
+  }
+  bubbleEl.innerHTML = `
+    ${tag ? `<span class="ac-bubble-tag">${escapeHtml(tag)}</span>` : ''}
+    <div class="ac-bubble-jp">🔊 ${escapeHtml(kana)}</div>
+    <div class="ac-bubble-zh">${escapeHtml(zh)}</div>
+  `;
+}
+
+function inspectFurnitureItem(itemId, furnNodeEl = null) {
+  const furn = getFurnitureById(itemId);
+  if (!furn) return;
+  const showKanji = appState.user.settings.showKanji;
+  const titleLabel =
+    showKanji && furn.kanji ? `${furn.kanji}（${furn.kana}）＝ ${furn.meaning}` : `${furn.kana} ＝ ${furn.meaning}`;
+
+  playBubblePop();
+  if (furnNodeEl) {
+    furnNodeEl.classList.remove('ac-furn-pop');
+    void furnNodeEl.offsetWidth;
+    furnNodeEl.classList.add('ac-furn-pop');
+  }
+  showStageBubble({
+    tag: titleLabel,
+    kana: furn.phraseKana,
+    zh: furn.phraseZh,
+  });
+  handleSpeakSingle(furn.kana, null);
+}
+
+function inspectNearestFurniture() {
+  const zone = getCurrentZone();
+  const pos = appState.user.town.playerPos[zone];
+  const placements = getZonePlacements(zone);
+  if (placements.length === 0) {
+    triggerVillagerGreeting();
+    return;
+  }
+  let best = null;
+  let bestDist = Infinity;
+  for (const p of placements) {
+    const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = p;
+    }
+  }
+  if (best && bestDist <= 28) {
+    const el = document.querySelector(`.ac-furn-node[data-uid="${best.uid}"]`);
+    inspectFurnitureItem(best.itemId, el);
+  } else {
+    triggerVillagerGreeting();
+  }
+}
+
+function triggerVillagerGreeting() {
+  const now = Date.now();
+  appState.advTapTimestamps = appState.advTapTimestamps.filter((ts) => now - ts < 3500);
+  appState.advTapTimestamps.push(now);
+
+  const line = pickAdventurerLine({
+    rapidTapCount: appState.advTapTimestamps.length,
+  });
+  if (line.isEasterEgg) {
+    appState.advTapTimestamps = [];
+  }
+
+  appState.advMood = line.mood || 'happy';
+  playBubblePop();
+  showStageBubble({
+    tag: `${appState.user.appearance?.name || '旅人'} 的悄悄話`,
+    kana: line.kana,
+    zh: line.zh,
+  });
+  handleSpeakSingle(line.kana, null);
+}
+
+function syncActorDomNodes(isWalking = false) {
+  const zone = getCurrentZone();
+  const pos = appState.user.town.playerPos[zone];
+  const playerEl = document.getElementById('ac-player-node');
+  if (playerEl) {
+    playerEl.style.left = `${pos.x}%`;
+    playerEl.style.top = `${pos.y}%`;
+    playerEl.style.zIndex = String(Math.round(pos.y * 10));
+    playerEl.classList.toggle('face-left', pos.dir === -1);
+    playerEl.classList.toggle('is-walking', isWalking);
+  }
+
+  const buddyEl = document.getElementById('ac-buddy-node');
+  if (buddyEl) {
+    const bp = appState.buddyPos;
+    buddyEl.style.left = `${bp.x}%`;
+    buddyEl.style.top = `${bp.y}%`;
+    buddyEl.style.zIndex = String(Math.max(1, Math.round(bp.y * 10) - 1));
+    buddyEl.classList.toggle('face-left', bp.dir === -1);
+    buddyEl.classList.toggle('is-walking', isWalking);
+  }
+}
+
+function switchTownZone(nextZone) {
+  const target = nextZone === 'town' ? 'town' : 'clinic';
+  if (appState.user.town.currentZone === target) return;
+  stopTownWalkLoop();
+  appState.user.town.currentZone = target;
+  appState.selectedFurnUid = null;
+  appState.advBubble = null;
+  const p = appState.user.town.playerPos[target];
+  appState.buddyPos = { x: Math.max(10, p.x - 9 * p.dir), y: Math.min(88, p.y + 2), dir: p.dir };
+  playFurniturePlace();
+  persistUser();
+  renderTodayTab();
+}
+
+function stopTownWalkLoop() {
+  appState.walkTarget = null;
+  appState.heldDirs.clear();
+  if (appState.walkRafId) {
+    cancelAnimationFrame(appState.walkRafId);
+    appState.walkRafId = null;
+  }
+  syncActorDomNodes(false);
+}
+
+function ensureTownWalkLoop() {
+  if (appState.walkRafId) return;
+  appState.lastWalkTs = performance.now();
+
+  const step = (now) => {
+    if (appState.activeTab !== 'today' || appState.user.settings.stageCollapsed || appState.townEditMode) {
+      appState.walkRafId = null;
+      syncActorDomNodes(false);
+      return;
+    }
+
+    const dt = Math.min(0.05, (now - appState.lastWalkTs) / 1000);
+    appState.lastWalkTs = now;
+
+    const zone = getCurrentZone();
+    const pos = appState.user.town.playerPos[zone];
+    const speedPctPerSec = 36; // 流暢動森散步速度
+    let vx = 0;
+    let vy = 0;
+    let moving = false;
+
+    if (appState.heldDirs.size > 0) {
+      appState.walkTarget = null;
+      if (appState.heldDirs.has('left')) vx -= 1;
+      if (appState.heldDirs.has('right')) vx += 1;
+      if (appState.heldDirs.has('up')) vy -= 0.78;
+      if (appState.heldDirs.has('down')) vy += 0.78;
+      const len = Math.hypot(vx, vy);
+      if (len > 0) {
+        vx = (vx / len) * speedPctPerSec * dt;
+        vy = (vy / len) * speedPctPerSec * 0.8 * dt;
+        moving = true;
+      }
+    } else if (appState.walkTarget) {
+      const dx = appState.walkTarget.x - pos.x;
+      const dy = appState.walkTarget.y - pos.y;
+      const dist = Math.hypot(dx, dy);
+      const maxStep = speedPctPerSec * dt;
+      if (dist <= Math.max(0.8, maxStep)) {
+        pos.x = appState.walkTarget.x;
+        pos.y = appState.walkTarget.y;
+        const arrivedTarget = appState.walkTarget;
+        appState.walkTarget = null;
+        persistUser();
+        syncActorDomNodes(false);
+
+        if (arrivedTarget.portalZone) {
+          switchTownZone(arrivedTarget.portalZone);
+          return;
+        }
+        appState.walkRafId = null;
+        return;
+      } else {
+        vx = (dx / dist) * maxStep;
+        vy = (dy / dist) * maxStep;
+        moving = true;
+      }
+    }
+
+    if (moving) {
+      if (Math.abs(vx) > 0.04) {
+        pos.dir = vx < 0 ? -1 : 1;
+      }
+      pos.x = Math.max(9, Math.min(91, +(pos.x + vx).toFixed(2)));
+      pos.y = Math.max(45, Math.min(88, +(pos.y + vy).toFixed(2)));
+
+      // 小夥伴平滑跟隨在主角後方
+      const desiredBx = Math.max(8, Math.min(92, pos.x - pos.dir * 9.5));
+      const desiredBy = Math.max(45, Math.min(89, pos.y + 1.8));
+      const bdx = desiredBx - appState.buddyPos.x;
+      const bdy = desiredBy - appState.buddyPos.y;
+      appState.buddyPos.x += bdx * Math.min(1, dt * 7.5);
+      appState.buddyPos.y += bdy * Math.min(1, dt * 7.5);
+      if (Math.abs(bdx) > 0.15) {
+        appState.buddyPos.dir = bdx < 0 ? -1 : 1;
+      } else {
+        appState.buddyPos.dir = pos.dir;
+      }
+
+      playFootstep(zone);
+      syncActorDomNodes(true);
+      appState.walkRafId = requestAnimationFrame(step);
+    } else {
+      persistUser();
+      syncActorDomNodes(false);
+      appState.walkRafId = null;
+    }
+  };
+
+  appState.walkRafId = requestAnimationFrame(step);
+}
+
+function initTownStageInteractions() {
+  const stage = document.getElementById('ac-stage-frame');
+  if (!stage) return;
+
+  const zone = getCurrentZone();
+  const p = appState.user.town.playerPos[zone];
+  if (!appState.buddyPos || Math.hypot(appState.buddyPos.x - p.x, appState.buddyPos.y - p.y) > 35) {
+    appState.buddyPos = {
+      x: Math.max(9, Math.min(91, p.x - p.dir * 9.5)),
+      y: Math.min(88, p.y + 1.8),
+      dir: p.dir,
+    };
+  }
+  syncActorDomNodes(false);
+
+  // 十字方向鍵長按連續走動
+  stage.querySelectorAll('.ac-dpad-btn[data-dir]').forEach((btn) => {
+    const dir = btn.dataset.dir;
+    const release = () => {
+      appState.heldDirs.delete(dir);
+    };
+    btn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      btn.setPointerCapture?.(ev.pointerId);
+      appState.heldDirs.add(dir);
+      ensureTownWalkLoop();
+    });
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+  });
+
+  // 舞台點擊走動 ＆ 佈置模式傢俱自由拖曳擺放
+  stage.addEventListener('pointerdown', (ev) => {
+    if (
+      ev.target.closest('.ac-hud-pill') ||
+      ev.target.closest('.ac-dpad-btn') ||
+      ev.target.closest('.ac-interact-fab') ||
+      ev.target.closest('.ac-stage-bubble')
+    ) {
+      return;
+    }
+
+    const portalEl = ev.target.closest('.ac-portal-tag');
+    if (portalEl) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const toZone = portalEl.dataset.portal;
+      if (appState.townEditMode) {
+        switchTownZone(toZone);
+      } else {
+        // 讓角色走到門口再自動切換場景！
+        const doorPos = toZone === 'town' ? { x: 86, y: 47 } : { x: 18, y: 47 };
+        appState.walkTarget = { ...doorPos, portalZone: toZone };
+        ensureTownWalkLoop();
+      }
+      return;
+    }
+
+    const rect = stage.getBoundingClientRect();
+    const xPct = ((ev.clientX - rect.left) / rect.width) * 100;
+    const yPct = ((ev.clientY - rect.top) / rect.height) * 100;
+
+    // 🛠️ 佈置模式：拖曳或點擊地板擺放傢俱
+    if (appState.townEditMode) {
+      const furnEl = ev.target.closest('.ac-furn-node[data-uid]');
+      const placements = getZonePlacements(zone);
+      if (furnEl) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const uid = furnEl.dataset.uid;
+        appState.selectedFurnUid = uid;
+        stage.querySelectorAll('.ac-furn-node').forEach((n) => n.classList.toggle('selected', n.dataset.uid === uid));
+        refreshEditDockToolbar();
+
+        furnEl.setPointerCapture?.(ev.pointerId);
+        const targetEntry = placements.find((item) => item.uid === uid);
+        if (!targetEntry) return;
+
+        const onMove = (mev) => {
+          const mx = Math.max(10, Math.min(90, ((mev.clientX - rect.left) / rect.width) * 100));
+          const my = Math.max(44, Math.min(88, ((mev.clientY - rect.top) / rect.height) * 100));
+          targetEntry.x = +mx.toFixed(1);
+          targetEntry.y = +my.toFixed(1);
+          furnEl.style.left = `${targetEntry.x}%`;
+          furnEl.style.top = `${targetEntry.y}%`;
+          furnEl.style.zIndex = String(Math.round(targetEntry.y * 10));
+        };
+        const onUp = () => {
+          furnEl.removeEventListener('pointermove', onMove);
+          furnEl.removeEventListener('pointerup', onUp);
+          furnEl.removeEventListener('pointercancel', onUp);
+          playFurniturePlace();
+          persistUser();
+        };
+        furnEl.addEventListener('pointermove', onMove);
+        furnEl.addEventListener('pointerup', onUp);
+        furnEl.addEventListener('pointercancel', onUp);
+        return;
+      }
+
+      // 若已選取傢俱，直接點擊地板也能瞬移擺放
+      if (appState.selectedFurnUid && yPct >= 40) {
+        const entry = placements.find((item) => item.uid === appState.selectedFurnUid);
+        const node = stage.querySelector(`.ac-furn-node[data-uid="${appState.selectedFurnUid}"]`);
+        if (entry && node) {
+          entry.x = +Math.max(10, Math.min(90, xPct)).toFixed(1);
+          entry.y = +Math.max(44, Math.min(88, yPct)).toFixed(1);
+          node.style.left = `${entry.x}%`;
+          node.style.top = `${entry.y}%`;
+          node.style.zIndex = String(Math.round(entry.y * 10));
+          playFurniturePlace();
+          persistUser();
+        }
+      }
+      return;
+    }
+
+    // 一般走動互動模式
+    if (ev.target.closest('#ac-player-node')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      triggerVillagerGreeting();
+      return;
+    }
+
+    const furnEl = ev.target.closest('.ac-furn-node[data-uid]');
+    if (furnEl) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const placements = getZonePlacements(zone);
+      const entry = placements.find((item) => item.uid === furnEl.dataset.uid);
+      if (entry) {
+        inspectFurnitureItem(entry.itemId, furnEl);
+        appState.walkTarget = {
+          x: Math.max(10, Math.min(90, entry.x + (posSideOffset(entry.x) || 6))),
+          y: Math.min(88, Math.max(46, entry.y + 4)),
+        };
+        ensureTownWalkLoop();
+      }
+      return;
+    }
+
+    // 點擊地板任意處走過去
+    const clampedX = Math.max(9, Math.min(91, xPct));
+    const clampedY = Math.max(45, Math.min(88, yPct));
+    const ripple = document.createElement('span');
+    ripple.className = 'ac-walk-ripple';
+    ripple.style.left = `${clampedX}%`;
+    ripple.style.top = `${clampedY}%`;
+    stage.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 580);
+
+    appState.walkTarget = { x: clampedX, y: clampedY };
+    ensureTownWalkLoop();
+  });
+}
+
+function posSideOffset(targetX) {
+  const zone = getCurrentZone();
+  const curX = appState.user.town.playerPos[zone].x;
+  return curX < targetX ? -8 : 8;
+}
+
+function refreshEditDockToolbar() {
+  const dockEl = document.getElementById('ac-edit-dock-container');
+  if (dockEl) {
+    dockEl.innerHTML = renderTownEditDockHtml();
+  }
+}
+
+function renderTownEditDockHtml() {
+  if (!appState.townEditMode) return '';
+  const zone = getCurrentZone();
+  const placements = getZonePlacements(zone);
+  const selectedEntry = placements.find((p) => p.uid === appState.selectedFurnUid) || placements[0] || null;
+  if (selectedEntry && !appState.selectedFurnUid) {
+    appState.selectedFurnUid = selectedEntry.uid;
+  }
+  const selectedFurn = selectedEntry ? getFurnitureById(selectedEntry.itemId) : null;
+  const unplaced = getUnplacedOwnedFurniture();
+
+  const storageChipsHtml =
+    unplaced.length > 0
+      ? unplaced
+          .map(
+            (f) => `
+          <button type="button" class="ac-storage-chip" data-action="town-place-owned" data-item-id="${escapeHtml(f.id)}">
+            <span>➕ ${escapeHtml(f.kanji || f.kana)}</span>
+            <span style="color:var(--ink-muted);font-size:11px;">(${escapeHtml(f.meaning)})</span>
+          </button>
+        `
+          )
+          .join('')
+      : '<span style="font-size:11.5px;color:#6B5B4D;">倉庫中沒有閒置傢俱，可去「🏪 狸克商店」添購新擺設！</span>';
+
+  return `
+    <div class="ac-edit-dock">
+      <div class="ac-edit-toolbar">
+        <span class="ac-edit-selected-name">
+          ${
+            selectedFurn
+              ? `🛠️ 已選取：${escapeHtml(selectedFurn.kanji)}（${escapeHtml(selectedFurn.meaning)}）`
+              : '🛠️ 點選或拖曳場景中的傢俱調整位置'
+          }
+        </span>
+        ${
+          selectedEntry
+            ? `
+          <div class="ac-edit-btns">
+            <button type="button" class="ac-mini-icon-btn" data-action="town-furn-speak" data-uid="${escapeHtml(selectedEntry.uid)}">🔊 唸單字</button>
+            <button type="button" class="ac-mini-icon-btn" data-action="town-furn-flip" data-uid="${escapeHtml(selectedEntry.uid)}">↔️ 翻轉</button>
+            <button type="button" class="ac-mini-icon-btn" data-action="town-furn-store" data-uid="${escapeHtml(selectedEntry.uid)}">📦 收回倉庫</button>
+          </div>
+        `
+            : ''
+        }
+      </div>
+      <div style="font-size:11px;font-weight:800;color:#4A3525;margin-bottom:4px;">📦 倉庫傢俱（點擊立即擺進目前場景）：</div>
+      <div class="ac-storage-strip">${storageChipsHtml}</div>
+    </div>
+  `;
+}
+
 function renderAdventurerCardHtml() {
   const lv = getLevelInfo(appState.user.xp);
   const title = getActiveTitle(appState.user);
   const streak = appState.user.streak;
+  const coins = appState.user.coins || 0;
+  const sfxOn = appState.user.settings.soundEnabled !== false;
+  const collapsed = Boolean(appState.user.settings.stageCollapsed);
+  const zone = getCurrentZone();
+  const pos = appState.user.town.playerPos[zone];
+  const placements = getZonePlacements(zone);
+  const buddyId = appState.user.rpg.equipped.buddy;
+  const villagerName = appState.user.appearance?.name || '旅人';
+
+  const furnNodesHtml = placements
+    .map((p) => {
+      const meta = getFurnitureById(p.itemId);
+      if (!meta) return '';
+      const isSel = appState.townEditMode && appState.selectedFurnUid === p.uid;
+      return `
+        <div
+          class="ac-furn-node ${p.flip ? 'flipped' : ''} ${isSel ? 'selected' : ''}"
+          data-uid="${escapeHtml(p.uid)}"
+          data-item-id="${escapeHtml(p.itemId)}"
+          style="left:${p.x}%;top:${p.y}%;width:${meta.w}px;height:${meta.h}px;z-index:${Math.round(p.y * 10)};"
+          title="${escapeHtml(meta.kanji)}（${escapeHtml(meta.meaning)}）"
+        >
+          ${renderFurnitureSVG(p.itemId)}
+        </div>
+      `;
+    })
+    .join('');
+
   const bubble = appState.advBubble;
+  const bubbleHtml = bubble
+    ? `
+      <div id="ac-stage-bubble" class="ac-stage-bubble" data-action="dismiss-stage-bubble">
+        ${bubble.tag ? `<span class="ac-bubble-tag">${escapeHtml(bubble.tag)}</span>` : ''}
+        <div class="ac-bubble-jp">🔊 ${escapeHtml(bubble.kana)}</div>
+        <div class="ac-bubble-zh">${escapeHtml(bubble.zh)}</div>
+      </div>
+    `
+    : '';
 
   return `
-    <section class="adventurer-card" id="adventurer-card">
-      <div class="adventurer-row">
-        <button type="button" class="adventurer-stage" id="adventurer-stage" data-action="tap-adventurer" aria-label="點擊與冒險者互動說話">
-          ${renderAdventurerSVG(appState.user.rpg.equipped, appState.advMood)}
-          <span class="adv-tap-hint">點我說話</span>
-        </button>
-        <div class="adventurer-info">
-          <div class="adv-top-line">
-            <div class="adv-title-wrap">
-              <span class="adv-lv-badge">Lv.${lv.level}</span>
-              <span class="adv-title-text">${escapeHtml(title)}</span>
-            </div>
-            <button type="button" class="bag-btn" data-action="open-bag">🎒 裝備背包</button>
-          </div>
-          <div class="adv-xp-row" title="累計 ${lv.totalXp} XP">
-            <div class="adv-xp-track">
-              <div class="adv-xp-fill" style="width:${lv.pct}%"></div>
-            </div>
-            <span class="adv-xp-num">${lv.currentXp}/${lv.nextXp} XP</span>
-          </div>
-          <div class="adv-stats-row">
-            <span class="adv-stat-pill streak">🔥 連勝 ${streak.count} 天</span>
-            <span class="adv-stat-pill shield" title="每連續學習 5 天送 1 張，斷簽時自動消耗保住連勝">🛡️ 休診護盾 ${streak.shields}</span>
-          </div>
+    <section class="ac-hero-shell" id="adventurer-card">
+      <div class="ac-status-bar">
+        <div class="ac-passport-pill">
+          <span class="ac-lv-leaf">🍃 Lv.${lv.level}</span>
+          <span class="ac-villager-title">${escapeHtml(villagerName)}｜${escapeHtml(title)}</span>
+        </div>
+        <div class="ac-top-right-pills">
+          <span class="ac-coin-pill" title="學習、微任務與打怪可賺取日幣購買診所與小鎮傢俱">💰 ${coins} 円</span>
+          <button type="button" class="ac-mini-icon-btn" data-action="toggle-sfx" title="開關遊戲音效">${sfxOn ? '🔊' : '🔇'}</button>
+          <button type="button" class="ac-mini-icon-btn" data-action="toggle-stage-collapse">${collapsed ? '展開小鎮 ▾' : '收合 ▴'}</button>
         </div>
       </div>
 
+      <div class="ac-sub-stats">
+        <div class="ac-xp-bar-wrap" title="累計 ${lv.totalXp} XP">
+          <div class="ac-xp-track">
+            <div class="ac-xp-fill" style="width:${lv.pct}%"></div>
+          </div>
+          <span class="ac-xp-label">${lv.currentXp}/100 XP</span>
+        </div>
+        <span class="adv-stat-pill streak">🔥 ${streak.count} 天</span>
+        <span class="adv-stat-pill shield" title="每連續學習 5 天送 1 張護盾">🛡️ ${streak.shields}</span>
+      </div>
+
       ${
-        bubble
-          ? `
-        <div class="adv-bubble ${bubble.flipped ? 'flipped' : ''}" data-action="flip-bubble" role="button" tabindex="0">
-          <div class="adv-bubble-jp">💬 ${escapeHtml(bubble.kana)}</div>
+        collapsed
+          ? ''
+          : `
+        <div
+          id="ac-stage-frame"
+          class="ac-stage-frame ${appState.townExpanded ? 'expanded' : ''} ${appState.townEditMode ? 'edit-mode' : ''}"
+        >
+          ${renderZoneBackdropSVG(zone)}
+
+          ${appState.townEditMode ? '<div class="ac-floor-grid"></div>' : ''}
+
           ${
-            bubble.flipped
-              ? `<div class="adv-bubble-zh">${escapeHtml(bubble.zh)}</div>`
-              : '<div class="adv-bubble-hint">👆 點擊氣泡翻面看中文意思</div>'
+            zone === 'town'
+              ? '<span class="ac-petal" style="left:12%;"></span><span class="ac-petal p2"></span><span class="ac-petal p3"></span><span class="ac-petal p4"></span>'
+              : ''
+          }
+
+          <div class="ac-stage-hud-top">
+            <div class="ac-hud-group">
+              <button type="button" class="ac-hud-pill ${zone === 'clinic' ? 'active' : ''}" data-action="switch-zone" data-zone="clinic">🏥 小診所</button>
+              <button type="button" class="ac-hud-pill ${zone === 'town' ? 'active' : ''}" data-action="switch-zone" data-zone="town">🌸 小鎮街區</button>
+            </div>
+            <div class="ac-hud-group">
+              <button type="button" class="ac-hud-pill ${appState.townEditMode ? 'edit-active' : ''}" data-action="toggle-town-edit">
+                ${appState.townEditMode ? '✓ 完成佈置' : '🛠️ 佈置位置'}
+              </button>
+              <button type="button" class="ac-hud-pill ${appState.townExpanded ? 'active' : ''}" data-action="toggle-town-expand">
+                ${appState.townExpanded ? '縮小' : '🕹️ 搖桿'}
+              </button>
+            </div>
+          </div>
+
+          <!-- 門口傳送標籤 -->
+          ${
+            zone === 'clinic'
+              ? '<button type="button" class="ac-portal-tag to-town" data-portal="town">🌸 出門去街區 ➔</button>'
+              : '<button type="button" class="ac-portal-tag to-clinic" data-portal="clinic">🏥 走進小診所</button>'
+          }
+
+          <!-- 已擺設的 3D 傢俱層 -->
+          ${furnNodesHtml}
+
+          <!-- 隨行小夥伴 -->
+          ${
+            buddyId && buddyId !== 'buddy_none'
+              ? `
+            <div
+              id="ac-buddy-node"
+              class="ac-buddy-node ${appState.buddyPos.dir === -1 ? 'face-left' : ''}"
+              style="left:${appState.buddyPos.x}%;top:${appState.buddyPos.y}%;z-index:${Math.round(appState.buddyPos.y * 10)};"
+            >
+              ${renderBuddySpriteSVG(buddyId)}
+            </div>
+          `
+              : ''
+          }
+
+          <!-- 玩家自訂動森主角 -->
+          <div
+            id="ac-player-node"
+            class="ac-actor-node ${pos.dir === -1 ? 'face-left' : ''}"
+            style="left:${pos.x}%;top:${pos.y}%;z-index:${Math.round(pos.y * 10)};"
+            title="點我說話！點擊地板可自由走動"
+          >
+            <div class="ac-actor-inner">
+              ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: appState.advMood })}
+            </div>
+          </div>
+
+          ${
+            appState.townExpanded && !appState.townEditMode
+              ? `
+            <div class="ac-dpad-overlay">
+              <div class="ac-dpad" aria-label="角色走動方向鍵">
+                <span></span>
+                <button type="button" class="ac-dpad-btn" data-dir="up" aria-label="往上走">▲</button>
+                <span></span>
+                <button type="button" class="ac-dpad-btn" data-dir="left" aria-label="往左走">◀</button>
+                <span></span>
+                <button type="button" class="ac-dpad-btn" data-dir="right" aria-label="往右走">▶</button>
+                <span></span>
+                <button type="button" class="ac-dpad-btn" data-dir="down" aria-label="往下走">▼</button>
+                <span></span>
+              </div>
+              <button type="button" class="ac-interact-fab" data-action="town-inspect-near">💬 調查旁邊日語</button>
+            </div>
+          `
+              : ''
+          }
+
+          ${bubbleHtml}
+        </div>
+
+        <div class="ac-stage-hint">
+          ${
+            appState.townEditMode
+              ? '👆 直接用手指／滑鼠「拖曳傢俱」或點地板即可調整擺放位置！'
+              : '👆 點擊地板任意處可走動、點傢俱聽日語單字（支援鍵盤 WASD／方向鍵）'
           }
         </div>
+
+        <div id="ac-edit-dock-container">${renderTownEditDockHtml()}</div>
+
+        <div class="ac-action-dock">
+          <button type="button" class="ac-dock-btn" data-action="open-creator">
+            <span class="ac-dock-icon">🪞</span>
+            <span>男女捏臉</span>
+          </button>
+          <button type="button" class="ac-dock-btn" data-action="open-bag">
+            <span class="ac-dock-icon">🎒</span>
+            <span>裝備技能</span>
+          </button>
+          <button type="button" class="ac-dock-btn" data-action="open-shop">
+            <span class="ac-dock-icon">🏪</span>
+            <span>狸克商店</span>
+          </button>
+          <button type="button" class="ac-dock-btn" data-action="open-dex">
+            <span class="ac-dock-icon">📖</span>
+            <span>怪物圖鑑</span>
+          </button>
+        </div>
       `
-          : ''
       }
     </section>
   `;
@@ -1010,7 +1701,7 @@ function renderDailyQuestsHtml(dayNum) {
         </button>
         <button type="button" class="quest-item ${t.quizPassed ? 'done' : ''}" data-action="quest-quiz">
           <span class="quest-check">${t.quizPassed ? '✓' : ''}</span>
-          <span>聽音快篩 ≥80% (+25)</span>
+          <span>打怪勝利 ≥80% (+25)</span>
         </button>
         <button type="button" class="quest-item ${t.aiCopied ? 'done' : ''}" data-action="quest-ai">
           <span class="quest-check">${t.aiCopied ? '✓' : ''}</span>
@@ -1021,8 +1712,142 @@ function renderDailyQuestsHtml(dayNum) {
   `;
 }
 
+function renderN5GrammarSectionHtml(dayData) {
+  if (!Array.isArray(dayData.grammarQuizzes) || dayData.grammarQuizzes.length === 0) return '';
+  const showKanji = appState.user.settings.showKanji;
+  const doneSet = new Set(appState.user.n5Progress?.answeredGrammarIds || []);
+
+  const cardsHtml = dayData.grammarQuizzes
+    .map((gq, idx) => {
+      const chosen = appState.grammarAnswers[gq.id];
+      const hasAnswered = typeof chosen === 'number';
+      const isCorrect = hasAnswered && chosen === gq.answerIndex;
+      const masteredBefore = doneSet.has(gq.id);
+
+      const optsHtml = gq.options
+        .map((optText, oIdx) => {
+          let cls = '';
+          if (hasAnswered) {
+            if (oIdx === gq.answerIndex) cls = 'correct';
+            else if (oIdx === chosen) cls = 'wrong';
+          }
+          return `
+            <button
+              type="button"
+              class="n5-opt-btn ${cls}"
+              data-action="answer-n5-grammar"
+              data-gq-id="${escapeHtml(gq.id)}"
+              data-opt="${oIdx}"
+            >
+              ${escapeHtml(optText)}
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <article class="n5-grammar-card">
+          <div class="n5-gq-top">
+            <span class="n5-gq-tag">Q${idx + 1}｜${escapeHtml(gq.tag)}</span>
+            ${masteredBefore ? '<span style="font-size:11px;font-weight:800;color:#16A34A;">✓ 已得分</span>' : ''}
+          </div>
+          <div class="n5-gq-sentence">${escapeHtml(showKanji ? gq.questionJa : gq.questionKana)}</div>
+          <div class="n5-gq-zh">${escapeHtml(gq.questionZh)}</div>
+          <div class="n5-gq-opts">${optsHtml}</div>
+          ${
+            hasAnswered
+              ? `
+            <div class="n5-explain-box ${isCorrect ? '' : 'wrong'}">
+              <strong>${isCorrect ? '✅ 答對了！' : `❌ 正解是「${escapeHtml(gq.options[gq.answerIndex])}」`}</strong><br/>
+              💡 ${escapeHtml(gq.explanation)}
+            </div>
+          `
+              : ''
+          }
+        </article>
+      `;
+    })
+    .join('');
+
+  return `
+    <section class="section-block" id="n5-grammar-section">
+      <div class="section-head">
+        <h3 class="section-title">✍️ 今日 N5 助詞＆文法實戰（${dayData.grammarQuizzes.length} 題）</h3>
+        <button type="button" class="ac-mini-icon-btn" data-action="reset-today-grammar">🔄 重練</button>
+      </div>
+      ${cardsHtml}
+    </section>
+  `;
+}
+
+function renderDialogueComprehensionHtml(dlg) {
+  if (!Array.isArray(dlg.comprehension) || dlg.comprehension.length === 0) return '';
+  const doneSet = new Set(appState.user.n5Progress?.answeredCompIds || []);
+
+  const itemsHtml = dlg.comprehension
+    .map((cq, qIdx) => {
+      const chosen = appState.compAnswers[cq.id];
+      const hasAnswered = typeof chosen === 'number';
+      const isCorrect = hasAnswered && chosen === cq.answerIndex;
+      const masteredBefore = doneSet.has(cq.id);
+
+      const optsHtml = cq.options
+        .map((opt, oIdx) => {
+          let cls = '';
+          if (hasAnswered) {
+            if (oIdx === cq.answerIndex) cls = 'correct';
+            else if (oIdx === chosen) cls = 'wrong';
+          }
+          return `
+            <button
+              type="button"
+              class="comp-opt-btn ${cls}"
+              data-action="answer-dialogue-comp"
+              data-dlg-id="${escapeHtml(dlg.id)}"
+              data-cq-id="${escapeHtml(cq.id)}"
+              data-opt="${oIdx}"
+            >
+              ${oIdx + 1}. ${escapeHtml(opt)}
+            </button>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="comp-quiz-item">
+          <div class="comp-q-title">
+            📝 理解測驗 ${qIdx + 1}：${escapeHtml(cq.question)}
+            ${masteredBefore ? '<span style="font-size:11px;color:#16A34A;">✓</span>' : ''}
+          </div>
+          <div class="comp-opts-stack">${optsHtml}</div>
+          ${
+            hasAnswered
+              ? `
+            <div class="n5-explain-box ${isCorrect ? '' : 'wrong'}">
+              <strong>${isCorrect ? '🎉 完全正確！' : '💡 再看一次關鍵線索：'}</strong><br/>
+              ${escapeHtml(cq.explanation)}
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <details class="prompt-preview-details comp-quiz-block" ${dlg.comprehension.some((c) => appState.compAnswers[c.id] !== undefined) ? 'open' : ''}>
+      <summary>
+        <span>📝 N5 聽讀理解小測驗（${dlg.comprehension.length} 題｜盲聽完直接對答案＋賺日幣）</span>
+        <span aria-hidden="true">▾</span>
+      </summary>
+      <div>${itemsHtml}</div>
+    </details>
+  `;
+}
+
 /* ==========================================================================
-   5 個分頁渲染器
+   6 個分頁渲染器
    ========================================================================== */
 
 async function renderTodayTab() {
@@ -1063,8 +1888,11 @@ async function renderTodayTab() {
     )
     .join('');
 
+  const bossTargetId = dayNum >= 15 ? 'boss_n5_guardian' : dayNum >= 10 ? 'boss_day10' : 'boss_day05';
+  const bossMeta = getMonsterById(bossTargetId);
+
   elMain.innerHTML = `
-    <!-- 頂部精巧 RPG 冒險者卡片 -->
+    <!-- 頂部動物森友會 3D 微縮診所＆小鎮互動舞台 -->
     ${renderAdventurerCardHtml()}
 
     <!-- ⚡ 每日 4 格微任務 XP 條 -->
@@ -1076,53 +1904,80 @@ async function renderTodayTab() {
       <h2 class="hero-day-title">Day ${dayData.day}：${escapeHtml(dayData.title)}</h2>
       <div class="track-summary-list">
         <div class="track-summary-item">
-          <span class="track-tag life">生活</span>
+          <span class="track-tag life">生活＋N5</span>
           <span>${escapeHtml(dayData.lifeTopic)}</span>
         </div>
         <div class="track-summary-item">
-          <span class="track-tag medical">醫療</span>
+          <span class="track-tag medical">醫療問診</span>
           <span>${escapeHtml(dayData.medicalTopic)}</span>
         </div>
       </div>
     </section>
 
-    <!-- 今日單字表快速入口與聽音快篩 -->
+    <!-- 今日單字表快速入口 ＆ 回合制打怪／Boss 戰 -->
     <section class="vocab-entry-card">
       <div class="vocab-entry-top">
-        <h3 class="section-title">📚 今日核心單字（${dayData.vocab.length} 詞）</h3>
-        <span class="section-sub">點擊進完整單字表</span>
+        <h3 class="section-title">⚔️ 今日核心單字＆打怪特訓（${dayData.vocab.length} 詞）</h3>
+        <span class="section-sub">打贏賺日幣擴建診所</span>
       </div>
       <div class="vocab-entry-stats">
-        <span class="stat-chip life">軌道 A 生活 ${lifeCount} 詞</span>
-        <span class="stat-chip medical">軌道 B 醫療 ${medCount} 詞</span>
-        ${weakCountToday > 0 ? `<span class="stat-chip weak">紅燈不熟 ${weakCountToday} 詞</span>` : ''}
+        <span class="stat-chip life">生活 ${lifeCount} 詞</span>
+        <span class="stat-chip medical">醫療 ${medCount} 詞</span>
+        ${weakCountToday > 0 ? `<span class="stat-chip weak">紅燈弱點 ${weakCountToday} 詞</span>` : ''}
       </div>
       <div class="vocab-entry-actions">
-        <button type="button" class="btn btn-primary" data-action="open-today-vocab">開啟今日單字表</button>
+        <button type="button" class="btn btn-primary" data-action="open-today-vocab">📚 開啟今日單字表</button>
         <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="today" data-default-label="🎧 今日連續盲聽">🎧 今日連續盲聽</button>
       </div>
-      <button type="button" class="btn btn-life btn-block vocab-quiz-cta" data-action="start-daily-quiz">
-        🎧 開始今日聽音快篩（純聽力 4 選 1）
-      </button>
+
+      <div class="battle-entry-grid">
+        <button type="button" class="battle-style-btn primary-battle" data-action="start-battle" data-style="mixed">
+          <span class="battle-style-title">⚔️ 開始綜合打怪戰（聽力＋漢字＋文法三刀流）</span>
+          <span class="battle-style-sub">3.8 秒內秒答觸發「会心の一撃」暴擊！累積 3 連擊可放必殺技</span>
+        </button>
+        <button type="button" class="battle-style-btn" data-action="start-battle" data-style="audio">
+          <span class="battle-style-title">🎧 純聽音斬擊</span>
+          <span class="battle-style-sub">強化純耳力直覺</span>
+        </button>
+        <button type="button" class="battle-style-btn" data-action="start-battle" data-style="kanji">
+          <span class="battle-style-title">🈯 B1 漢字讀音斬</span>
+          <span class="battle-style-sub">破解 N5 漢字長短／清濁音</span>
+        </button>
+        <button type="button" class="battle-style-btn" data-action="start-battle" data-style="grammar">
+          <span class="battle-style-title">🧩 B2 助詞文法魔法</span>
+          <span class="battle-style-sub">助詞填空與句型變化</span>
+        </button>
+        <button type="button" class="battle-style-btn" data-action="open-dex">
+          <span class="battle-style-title">📖 收服怪物圖鑑</span>
+          <span class="battle-style-sub">已收服 ${appState.user.battle.capturedMonsters.length}/${MONSTER_CATALOG.length}</span>
+        </button>
+        <button type="button" class="battle-style-btn boss-battle" data-action="start-boss-battle" data-boss-id="${escapeHtml(bossTargetId)}">
+          <span class="battle-style-title">👑 挑戰階段大魔王：${escapeHtml(bossMeta.kanji)}（${escapeHtml(bossMeta.nameZh)}）</span>
+          <span class="battle-style-sub">跨天數綜合大考驗｜勝利高額懸賞 +${bossMeta.coinReward} 円・+${bossMeta.xpReward} XP</span>
+        </button>
+      </div>
     </section>
 
-    <!-- 今日句型積木 -->
+    <!-- 今日句型積木（完整白話文法解說＋變化表） -->
     <section class="section-block">
       <div class="section-head">
         <h3 class="section-title">🧩 今日句型積木（${dayData.patterns.length} 組）</h3>
-        <span class="section-sub">生活＋醫療雙例句</span>
+        <span class="section-sub">完整文法解說＋變化表</span>
       </div>
       ${dayData.patterns.map((p) => renderPatternCardHtml(p)).join('')}
     </section>
 
-    <!-- 今日實戰對話與短段落（盲聽專區） -->
+    <!-- ✍️ B2 今日 N5 助詞＆文法選擇題 -->
+    ${renderN5GrammarSectionHtml(dayData)}
+
+    <!-- 🎭 今日實戰對話與短段落（盲聽＋B3 N5 聽讀理解測驗） -->
     ${
       Array.isArray(dayData.dialogues) && dayData.dialogues.length > 0
         ? `
       <section class="section-block">
         <div class="section-head">
-          <h3 class="section-title">🎭 今日對話與短段落（盲聽實戰）</h3>
-          <span class="section-sub">串聯今日核心詞彙</span>
+          <h3 class="section-title">🎭 今日對話與短段落（盲聽＋讀解）</h3>
+          <span class="section-sub">附 N5 理解小測驗</span>
         </div>
         ${dayData.dialogues
           .map((dlg) => {
@@ -1161,6 +2016,7 @@ async function renderTodayTab() {
                   </summary>
                   <div class="dialogue-lines-preview">${linesPreviewHtml}</div>
                 </details>
+                ${renderDialogueComprehensionHtml(dlg)}
               </article>
             `;
           })
@@ -1245,6 +2101,7 @@ async function renderTodayTab() {
   `;
 
   updateBlindPlayButtons();
+  initTownStageInteractions();
 }
 
 function getFilteredVocabList() {
@@ -1326,8 +2183,11 @@ async function renderVocabTab() {
     </div>
 
     <div class="vocab-meta-bar">
-      <span>顯示 <strong>${filtered.length}</strong> 詞（點擊可展開例句）</span>
-      <button type="button" class="blind-play-btn" data-action="blind-play" data-source="vocab" data-default-label="▶ 本頁連續盲聽">▶ 本頁連續盲聽</button>
+      <span>顯示 <strong>${filtered.length}</strong> 詞</span>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="blind-play-btn" style="background:var(--life-soft);color:var(--life);border-color:#BFDBFE;" data-action="start-vocab-kanji-quiz">🈯 漢字讀音斬</button>
+        <button type="button" class="blind-play-btn" data-action="blind-play" data-source="vocab" data-default-label="▶ 連續盲聽">▶ 連續盲聽</button>
+      </div>
     </div>
 
     ${
@@ -1381,7 +2241,7 @@ function renderMapTab() {
                   ${badgeHtml}
                 </div>
                 <div class="map-day-topics">
-                  <div><strong>生活：</strong>${escapeHtml(d.lifeTopic)}</div>
+                  <div><strong>生活＋N5：</strong>${escapeHtml(d.lifeTopic)}</div>
                   <div><strong>醫療：</strong>${escapeHtml(d.medicalTopic)}</div>
                 </div>
               </div>
@@ -1402,7 +2262,7 @@ function renderMapTab() {
   elMain.innerHTML = `
     <section class="map-summary-card">
       <div class="section-head" style="margin-bottom:4px;">
-        <h2 class="section-title">🗺️ 30 天雙軌衝刺路線</h2>
+        <h2 class="section-title">🗺️ 30 天雙軌＋N5 滿分衝刺路線</h2>
         <span class="section-sub"><strong>${completedCount}</strong> / 30 天（${pct}%）</span>
       </div>
       <div class="map-progress-bar">
@@ -1448,7 +2308,7 @@ async function renderWeakTab() {
         </div>
       </div>
       <div class="toolbar-row" style="flex-direction:column;align-items:stretch;">
-        <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點清剿挑戰（答對 3 次自動消滅紅燈）</button>
+        <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點復仇打怪戰（答對 3 次消滅紅燈＋收服怪物）</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞）</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
         <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
@@ -1491,7 +2351,7 @@ async function renderWeakTab() {
         <div class="empty-state">
           <div class="empty-state-icon">🎯</div>
           <h3 class="empty-state-title">目前沒有紅燈單字</h3>
-          <p class="empty-state-desc">在「單字表」點擊 🚩 或在「聽音快篩」答錯的單字，都會自動收集到這裡進行 3 連勝清剿！</p>
+          <p class="empty-state-desc">在「單字表」點擊 🚩 或在「打怪挑戰」答錯的單字，都會自動收集到這裡進行 3 連勝復仇戰！</p>
         </div>
       `
       }
@@ -1521,6 +2381,7 @@ function renderSettingsTab() {
   const currentURI = appState.user.settings.voiceURI;
   const showKanji = appState.user.settings.showKanji;
   const rate = appState.user.settings.speechRate;
+  const sfxOn = appState.user.settings.soundEnabled !== false;
   const debug = getLastSpeechDebug();
   const lv = getLevelInfo(appState.user.xp);
 
@@ -1542,7 +2403,7 @@ function renderSettingsTab() {
 
   elMain.innerHTML = `
     <section class="section-block">
-      <h2 class="section-title" style="margin-bottom:10px;">⚙️ 學習與語音偏好</h2>
+      <h2 class="section-title" style="margin-bottom:10px;">⚙️ 學習與遊戲音效偏好</h2>
       <div class="card">
         <div class="setting-row">
           <div>
@@ -1561,6 +2422,16 @@ function renderSettingsTab() {
           </div>
           <button type="button" class="btn btn-secondary" data-action="setting-toggle-rate">
             ${rate === 0.75 ? '0.75x 慢速' : '1.0x 正常'}
+          </button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">動森與打怪遊戲音效</div>
+            <div class="setting-hint">連擊升調木琴音、暴擊音效、走路與擺放傢俱音效</div>
+          </div>
+          <button type="button" class="btn btn-secondary" data-action="toggle-sfx">
+            ${sfxOn ? '🔊 開啟中' : '🔇 已靜音'}
           </button>
         </div>
 
@@ -1584,10 +2455,10 @@ function renderSettingsTab() {
     </section>
 
     <section class="section-block">
-      <h2 class="section-title" style="margin-bottom:10px;">💾 進度與 RPG 裝備備份</h2>
+      <h2 class="section-title" style="margin-bottom:10px;">💾 進度、小鎮佈置與角色備份</h2>
       <div class="card">
         <p class="setting-hint" style="margin-top:0;">
-          已保存：打卡 <strong>${appState.user.completedDays.length} 天</strong>、Lv.<strong>${lv.level}</strong>（${lv.totalXp} XP）、連勝 <strong>${appState.user.streak.count} 天</strong>、休診護盾 <strong>${appState.user.streak.shields} 張</strong>、紅燈弱點 <strong>${appState.user.weakVocabIds.length} 詞</strong>、神秘收藏 <strong>${appState.user.rpg.unlockedHiddenIds.length} 件</strong>。匯出 JSON 會一併完整備份！
+          已保存：打卡 <strong>${appState.user.completedDays.length} 天</strong>、Lv.<strong>${lv.level}</strong>（${lv.totalXp} XP）、日幣 <strong>${appState.user.coins || 0} 円</strong>、診所與小鎮傢俱 <strong>${appState.user.town.ownedFurnitureIds.length} 件</strong>、收服怪物 <strong>${appState.user.battle.capturedMonsters.length} 隻</strong>、連勝 <strong>${appState.user.streak.count} 天</strong>、紅燈弱點 <strong>${appState.user.weakVocabIds.length} 詞</strong>。匯出 JSON 會一併完整備份！
         </p>
         <div class="backup-actions">
           <button type="button" class="btn btn-primary" data-action="export-json">⬇️ 匯出備份 JSON</button>
@@ -1736,7 +2607,7 @@ async function renderCurrentTab() {
 }
 
 /* ==========================================================================
-   Modal 系統：裝備背包 / 聽音快篩與弱點清剿 / 神秘寶箱
+   Modal 系統：角色男女捏臉 / 裝備技能背包 / 狸克商店 / 怪物圖鑑 / 回合制打怪 Boss 戰
    ========================================================================== */
 
 function clearQuizTimer() {
@@ -1756,7 +2627,298 @@ function closeModal() {
   elModalRoot.innerHTML = '';
 }
 
+/* ---------- 🪞 動森風角色外型與男女捏臉 Modal ---------- */
+
+function openCreatorModal() {
+  stopTownWalkLoop();
+  appState.activeModal = 'creator';
+  renderCreatorModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderCreatorModal() {
+  const ap = appState.user.appearance;
+
+  const genderHtml = APPEARANCE_OPTIONS.genders
+    .map(
+      (g) => `
+      <button type="button" class="creator-pill ${ap.gender === g.id ? 'active' : ''}" data-modal-action="creator-gender" data-val="${g.id}">
+        ${escapeHtml(g.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  const hairStyleHtml = APPEARANCE_OPTIONS.hairStyles
+    .map(
+      (h) => `
+      <button type="button" class="creator-pill ${ap.hairStyle === h.id ? 'active' : ''}" data-modal-action="creator-set" data-field="hairStyle" data-val="${h.id}">
+        ${escapeHtml(h.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  const hairColorHtml = APPEARANCE_OPTIONS.hairColors
+    .map(
+      (c) => `
+      <button type="button" class="creator-pill ${ap.hairColor === c.id ? 'active' : ''}" data-modal-action="creator-set" data-field="hairColor" data-val="${c.id}">
+        <span class="color-swatch-dot" style="background:${c.base};"></span>${escapeHtml(c.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  const skinHtml = APPEARANCE_OPTIONS.skinTones
+    .map(
+      (s) => `
+      <button type="button" class="creator-pill ${ap.skinTone === s.id ? 'active' : ''}" data-modal-action="creator-set" data-field="skinTone" data-val="${s.id}">
+        <span class="color-swatch-dot" style="background:${s.base};"></span>${escapeHtml(s.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  const eyeHtml = APPEARANCE_OPTIONS.eyeStyles
+    .map(
+      (e) => `
+      <button type="button" class="creator-pill ${ap.eyeStyle === e.id ? 'active' : ''}" data-modal-action="creator-set" data-field="eyeStyle" data-val="${e.id}">
+        ${escapeHtml(e.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🪞 動森造型屋（男女與外型設定）</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="creator-preview-stage">
+          <div class="creator-avatar-box">
+            ${renderVillagerSVG(ap, appState.user.rpg.equipped, { mood: 'happy', includeBuddy: true })}
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+            <label for="creator-name-input" style="font-size:12px;font-weight:800;color:#4A3525;">島民暱稱：</label>
+            <input
+              id="creator-name-input"
+              type="text"
+              maxlength="12"
+              value="${escapeHtml(ap.name || '旅人')}"
+              class="search-input"
+              style="width:140px;padding:5px 9px;font-size:13px;"
+            />
+          </div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">1. 性別與基礎風格（一鍵套用，仍可自由混搭髮型）</span>
+          <div class="creator-pills">${genderHtml}</div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">2. 髮型設計</span>
+          <div class="creator-pills">${hairStyleHtml}</div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">3. 髮色染劑</span>
+          <div class="creator-pills">${hairColorHtml}</div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">4. 膚色</span>
+          <div class="creator-pills">${skinHtml}</div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">5. 眼睛神態與配件</span>
+          <div class="creator-pills">
+            ${eyeHtml}
+            <button type="button" class="creator-pill ${ap.glasses ? 'active' : ''}" data-modal-action="creator-toggle" data-field="glasses">
+              👓 圓框眼鏡
+            </button>
+            <button type="button" class="creator-pill ${ap.blush ? 'active' : ''}" data-modal-action="creator-toggle" data-field="blush">
+              😊 紅潤腮紅
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-block" data-modal-action="close">✓ 儲存造型並回到小鎮</button>
+      </div>
+    </div>
+  `;
+
+  const nameInput = document.getElementById('creator-name-input');
+  if (nameInput) {
+    nameInput.addEventListener('input', (ev) => {
+      appState.user.appearance.name = ev.target.value.trim().slice(0, 12) || '旅人';
+      persistUser();
+    });
+  }
+}
+
+/* ---------- 🏪 狸克風診所＆小鎮傢俱商店 Modal ---------- */
+
+function openShopModal() {
+  stopTownWalkLoop();
+  appState.activeModal = 'shop';
+  renderShopModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderShopModal() {
+  const coins = appState.user.coins || 0;
+  const filter = appState.shopFilter || 'all';
+  const ownedSet = new Set(appState.user.town.ownedFurnitureIds);
+  const placedClinic = new Set((appState.user.town.placements.clinic || []).map((p) => p.itemId));
+  const placedTown = new Set((appState.user.town.placements.town || []).map((p) => p.itemId));
+
+  const list = FURNITURE_CATALOG.filter((f) => (filter === 'all' ? true : f.category === filter));
+
+  const cardsHtml = list
+    .map((f) => {
+      const owned = ownedSet.has(f.id);
+      const inClinic = placedClinic.has(f.id);
+      const inTown = placedTown.has(f.id);
+      const placedLabel = inClinic ? '✓ 已擺在診所' : inTown ? '✓ 已擺在街區' : '';
+
+      let actionBtnHtml = '';
+      if (!owned) {
+        const canAfford = coins >= f.price;
+        actionBtnHtml = `
+          <button
+            type="button"
+            class="btn ${canAfford ? 'btn-primary' : 'btn-secondary'} btn-block"
+            style="padding:6px 8px;font-size:12px;"
+            data-modal-action="shop-buy"
+            data-item-id="${escapeHtml(f.id)}"
+          >
+            💰 ${f.price} 円 購買擺設
+          </button>
+        `;
+      } else if (placedLabel) {
+        actionBtnHtml = `<span style="font-size:11.5px;font-weight:800;color:#16A34A;padding:4px 0;">${placedLabel}</span>`;
+      } else {
+        actionBtnHtml = `
+          <button
+            type="button"
+            class="btn btn-secondary btn-block"
+            style="padding:6px 8px;font-size:12px;"
+            data-modal-action="shop-place-now"
+            data-item-id="${escapeHtml(f.id)}"
+          >
+            📦 擺進目前場景
+          </button>
+        `;
+      }
+
+      return `
+        <div class="shop-card ${owned ? 'owned' : ''}">
+          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+            <span class="track-tag ${f.category === 'clinic' ? 'medical' : 'life'}">${f.category === 'clinic' ? '診所' : '街區'}</span>
+            <button type="button" class="ac-mini-icon-btn" data-modal-action="speak-item" data-text="${escapeHtml(f.kana)}" aria-label="聽日文發音">🔊</button>
+          </div>
+          <div class="shop-thumb">${renderFurnitureSVG(f.id)}</div>
+          <div class="shop-jp">${escapeHtml(f.kanji)}</div>
+          <div class="shop-zh">${escapeHtml(f.kana)}｜${escapeHtml(f.meaning)}</div>
+          ${actionBtnHtml}
+        </div>
+      `;
+    })
+    .join('');
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">🏪 狸克診所＆街區商店</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <div class="pill-group">
+            <button type="button" class="filter-pill ${filter === 'all' ? 'active' : ''}" data-modal-action="shop-filter" data-filter="all">全部 (24)</button>
+            <button type="button" class="filter-pill medical ${filter === 'clinic' ? 'active' : ''}" data-modal-action="shop-filter" data-filter="clinic">🏥 診所</button>
+            <button type="button" class="filter-pill life ${filter === 'town' ? 'active' : ''}" data-modal-action="shop-filter" data-filter="town">🌸 街區</button>
+          </div>
+          <span class="ac-coin-pill">💰 持有 ${coins} 円</span>
+        </div>
+        <p class="setting-hint" style="margin-top:0;margin-bottom:10px;">
+          每件擺設都能在場景中自由拖曳移動，走過去點擊還會唸出日文單字與情境句！
+        </p>
+        <div class="shop-grid">${cardsHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 📖 怪物收服圖鑑 Modal ---------- */
+
+function openDexModal() {
+  stopTownWalkLoop();
+  appState.activeModal = 'dex';
+  renderDexModal();
+  elModalRoot.classList.remove('hidden');
+}
+
+function renderDexModal() {
+  const capturedSet = new Set(appState.user.battle.capturedMonsters || []);
+  const defeatedMap = appState.user.battle.defeatedMonsters || {};
+
+  const cardsHtml = MONSTER_CATALOG.map((m) => {
+    const captured = capturedSet.has(m.id);
+    const wins = defeatedMap[m.id] || 0;
+    return `
+      <div class="shop-card ${captured ? 'owned' : ''}">
+        <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+          <span class="n5-gq-tag">${escapeHtml(m.tag)}</span>
+          ${
+            captured
+              ? `<button type="button" class="ac-mini-icon-btn" data-modal-action="speak-item" data-text="${escapeHtml(m.kana)}">🔊</button>`
+              : ''
+          }
+        </div>
+        <div class="shop-thumb" style="width:82px;height:76px;${captured ? '' : 'filter:brightness(0.18) opacity(0.5);'}">
+          ${renderMonsterSVG(m.id)}
+        </div>
+        <div class="shop-jp">${captured ? escapeHtml(m.kanji) : '？？？'}</div>
+        <div class="shop-zh">${captured ? `${escapeHtml(m.nameZh)}（擊敗 ${wins} 次）` : '擊敗後自動收服解鎖'}</div>
+        ${
+          captured
+            ? `<div style="font-size:11px;color:#166534;background:#DCFCE7;padding:5px 7px;border-radius:8px;text-align:left;line-height:1.4;">💡 ${escapeHtml(m.tip)}</div>`
+            : ''
+        }
+        ${
+          m.isBoss
+            ? `<button type="button" class="btn btn-secondary btn-block" style="padding:5px 8px;font-size:11.5px;margin-top:3px;" data-modal-action="dex-challenge-boss" data-boss-id="${escapeHtml(m.id)}">⚔️ 立即挑戰魔王</button>`
+            : ''
+        }
+      </div>
+    `;
+  }).join('');
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">📖 症狀＆N5 怪物圖鑑（${capturedSet.size}/${MONSTER_CATALOG.length}）</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="setting-hint" style="margin-top:0;margin-bottom:10px;">
+          累計勝場：<strong>${appState.user.battle.totalWins}</strong> 場 ｜ 最高連擊：<strong>${appState.user.battle.bestCombo}</strong> Combo。只要在打怪戰把怪物 HP 歸零就能收服進圖鑑！
+        </p>
+        <div class="shop-grid">${cardsHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 🎒 裝備與戰鬥技能背包 Modal ---------- */
+
 function openBagModal() {
+  stopTownWalkLoop();
   appState.activeModal = 'bag';
   renderBagModal();
   elModalRoot.classList.remove('hidden');
@@ -1793,7 +2955,7 @@ function renderBagModal() {
             <div class="equip-body">
               <div class="equip-kana">？？？</div>
               <div class="equip-meaning">神秘隱藏裝備</div>
-              <div class="equip-desc">在聽音快篩拿到 90% 以上或完成每日 4 格任務，有機率開啟神秘寶箱獲得！</div>
+              <div class="equip-desc">在打怪戰拿到 90% 以上或完成每日 4 格任務，有機率開啟神秘寶箱獲得！</div>
             </div>
             <span class="equip-action-btn locked">未解鎖</span>
           </div>
@@ -1810,6 +2972,11 @@ function renderBagModal() {
             <div class="equip-kana">${escapeHtml(item.kana)}${kanjiPart} ${item.hidden ? '✨' : ''}</div>
             <div class="equip-meaning">${escapeHtml(item.meaning)}</div>
             <div class="equip-desc">${escapeHtml(unlocked ? item.desc : item.unlockText)}</div>
+            ${
+              item.perkText
+                ? `<div style="font-size:11px;font-weight:800;color:#0F766E;margin-top:3px;">⚡ ${escapeHtml(item.perkText)}</div>`
+                : ''
+            }
           </div>
           ${
             unlocked
@@ -1824,17 +2991,17 @@ function renderBagModal() {
   elModalRoot.innerHTML = `
     <div class="modal-sheet">
       <div class="modal-header">
-        <h2 class="modal-title">🎒 冒險者裝備背包（${totalUnlocked}/${EQUIPMENT_CATALOG.length}）</h2>
+        <h2 class="modal-title">🎒 裝備與技能背包（${totalUnlocked}/${EQUIPMENT_CATALOG.length}）</h2>
         <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
         <div class="bag-preview-box">
-          <div class="bag-preview-avatar">
-            ${renderAdventurerSVG(appState.user.rpg.equipped, 'happy')}
+          <div class="bag-preview-avatar" style="width:86px;height:96px;">
+            ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'happy', showBackdrop: true, includeBuddy: true })}
           </div>
           <div>
             <div class="adv-lv-badge" style="display:inline-block;margin-bottom:4px;">Lv.${lv.level}｜${escapeHtml(title)}</div>
-            <div class="setting-hint">每件裝備都是日文單字卡，點左側 🔊 就能直接聽發音！</div>
+            <div class="setting-hint">穿戴不同裝備可獲得打怪被動技能，隨行小夥伴也會在小鎮跟著你散步！</div>
           </div>
         </div>
         <div class="bag-slot-tabs">${slotTabsHtml}</div>
@@ -1844,20 +3011,62 @@ function renderBagModal() {
   `;
 }
 
-/* ---------- 聽音快篩挑戰 & 弱點 3 連勝清剿 Modal ---------- */
+/* ---------- ⚔️ 回合制打怪 ＆ 醫療／N5 Boss 戰 Modal ---------- */
 
-function startQuizModal(mode, targetVocab, distractorPool) {
-  if (!targetVocab || targetVocab.length === 0) {
-    showToast('目前沒有可測驗的單字');
+async function startBattleModal({
+  mode = 'daily', // 'daily' | 'weak' | 'vocab' | 'boss'
+  style = 'mixed', // 'mixed' | 'audio' | 'kanji' | 'grammar'
+  targetVocab = [],
+  distractorPool = [],
+  grammarPool = [],
+  bossId = '',
+} = {}) {
+  stopBlindPlayback();
+  stopTownWalkLoop();
+
+  const count = bossId ? 10 : 8;
+  const questions = buildBattleDeck({
+    style,
+    targetVocab,
+    distractorPool,
+    grammarPool,
+    count,
+  });
+
+  if (!questions || questions.length === 0) {
+    showToast('目前沒有可出題的資料');
     return;
   }
-  stopBlindPlayback();
-  const questionCount = mode === 'weak' ? Math.min(8, targetVocab.length) : Math.min(8, targetVocab.length);
-  const questions = buildAudioQuizQuestions(targetVocab, distractorPool, questionCount);
+
+  const perks = getEquipmentPerks(appState.user.rpg.equipped);
+  const monster = pickBattleMonster({
+    mode,
+    style,
+    dayNum: appState.user.currentDay,
+    bossId,
+  });
+
+  const maxHearts = 3 + perks.extraHeart;
+  const maxTime = 12 + perks.timerSec;
+  const critWindow = 3.8 + perks.critSec;
 
   appState.activeModal = 'quiz';
   appState.quiz = {
-    mode, // 'daily' | 'weak'
+    mode,
+    style,
+    monster,
+    monsterHp: monster.maxHp,
+    monsterMaxHp: monster.maxHp,
+    hearts: maxHearts,
+    maxHearts,
+    ultCharge: Math.min(3, perks.startUlt),
+    eliminatedIndices: [],
+    perks,
+    maxTime,
+    critWindow,
+    questionStartedAt: Date.now(),
+    lastDamage: 0,
+    lastWasCrit: false,
     questions,
     index: 0,
     score: 0,
@@ -1868,21 +3077,47 @@ function startQuizModal(mode, targetVocab, distractorPool) {
     lastMasteredWord: null,
     masteredCount: 0,
     finished: false,
+    monsterDefeated: false,
+    newlyCaptured: false,
+    earnedCoins: 0,
+    earnedXp: 0,
     pendingChest: null,
-    timeLeft: 12,
+    timeLeft: maxTime,
     timerId: null,
   };
 
   elModalRoot.classList.remove('hidden');
   renderQuizModal();
-  playCurrentQuizAudio(appState.user.settings.speechRate);
+  autoPlayBattleQuestionAudio();
   startQuizTimer();
+}
+
+// 向下相容舊呼叫
+function startQuizModal(mode, targetVocab, distractorPool) {
+  const dayData = appState.daysCache.get(appState.user.currentDay);
+  startBattleModal({
+    mode,
+    style: mode === 'weak' ? 'audio' : 'mixed',
+    targetVocab,
+    distractorPool,
+    grammarPool: dayData?.grammarQuizzes || getAllLoadedGrammarQuizzes(),
+  });
+}
+
+function autoPlayBattleQuestionAudio() {
+  const q = appState.quiz?.questions[appState.quiz.index];
+  if (!q) return;
+  if (q.type === 'audio') {
+    playCurrentQuizAudio(appState.user.settings.speechRate);
+  }
 }
 
 function startQuizTimer() {
   clearQuizTimer();
   if (!appState.quiz || appState.quiz.finished || appState.quiz.answered) return;
-  appState.quiz.timeLeft = 12;
+  const maxT = appState.quiz.maxTime || 12;
+  appState.quiz.timeLeft = maxT;
+  appState.quiz.questionStartedAt = Date.now();
   appState.quiz.timerId = setInterval(() => {
     if (!appState.quiz || appState.quiz.answered || appState.quiz.finished) {
       clearQuizTimer();
@@ -1891,11 +3126,11 @@ function startQuizTimer() {
     appState.quiz.timeLeft = Math.max(0, +(appState.quiz.timeLeft - 0.2).toFixed(1));
     const fill = document.getElementById('quiz-timer-fill');
     if (fill) {
-      fill.style.width = `${Math.round((appState.quiz.timeLeft / 12) * 100)}%`;
+      fill.style.width = `${Math.round((appState.quiz.timeLeft / maxT) * 100)}%`;
     }
     if (appState.quiz.timeLeft <= 0) {
       clearQuizTimer();
-      submitQuizAnswer(-1); // 逾時視同答錯
+      submitQuizAnswer(-1); // 逾時視同受擊
     }
   }, 200);
 }
@@ -1903,10 +3138,33 @@ function startQuizTimer() {
 function playCurrentQuizAudio(rate) {
   const q = appState.quiz?.questions[appState.quiz.index];
   if (!q) return;
-  speakText(q.vocab.kana, {
+  const textToSpeak = q.vocab ? q.vocab.kana : q.grammar ? q.grammar.questionKana.replace(/（[^）]*）/g, ' ') : '';
+  if (!textToSpeak) return;
+  speakText(textToSpeak, {
     rate: rate || appState.user.settings.speechRate,
     voiceURI: appState.user.settings.voiceURI,
   });
+}
+
+function castBattleUltimate() {
+  const quiz = appState.quiz;
+  if (!quiz || quiz.answered || quiz.finished || quiz.ultCharge < 3) return;
+  const current = quiz.questions[quiz.index];
+  const wrongIndices = current.options
+    .map((opt, idx) => (!opt.isCorrect ? idx : -1))
+    .filter((idx) => idx >= 0 && !quiz.eliminatedIndices.includes(idx));
+
+  quiz.ultCharge = 0;
+  quiz.eliminatedIndices = wrongIndices.slice(0, 2);
+  if (quiz.hearts < quiz.maxHearts) {
+    quiz.hearts += 1;
+  }
+  playUltimateCast();
+  renderQuizModal();
+  const arena = document.getElementById('battle-arena');
+  if (arena) {
+    spawnFloatingText(arena, '✨ 名醫聽診！排除 2 錯項 ＋1 ❤️', 'crit', 50, 38);
+  }
 }
 
 function submitQuizAnswer(optIndex) {
@@ -1917,25 +3175,64 @@ function submitQuizAnswer(optIndex) {
   const current = quiz.questions[quiz.index];
   const chosen = optIndex >= 0 ? current.options[optIndex] : null;
   const isCorrect = Boolean(chosen && chosen.isCorrect);
+  const elapsedSec = (Date.now() - (quiz.questionStartedAt || Date.now())) / 1000;
 
   quiz.answered = true;
   quiz.selectedIdx = optIndex;
   quiz.lastMasteredWord = null;
+  quiz.lastDamage = 0;
+  quiz.lastWasCrit = false;
 
   if (isCorrect) {
     quiz.score += 1;
     quiz.combo += 1;
     quiz.maxCombo = Math.max(quiz.maxCombo, quiz.combo);
+    appState.user.battle.bestCombo = Math.max(appState.user.battle.bestCombo || 0, quiz.maxCombo);
 
-    if (quiz.mode === 'weak') {
+    const isCrit = elapsedSec <= quiz.critWindow;
+    quiz.lastWasCrit = isCrit;
+
+    // 計算傷害（確保約答對 75%~80% 題數即可擊敗怪物，暴擊可加速斬殺）
+    const baseDmg = Math.ceil(quiz.monsterMaxHp / Math.max(1, Math.ceil(quiz.questions.length * 0.75)));
+    let mult = 1 + (quiz.perks.allDmgPct || 0) / 100;
+    if (current.vocab?.track === 'medical') mult += (quiz.perks.medDmgPct || 0) / 100;
+    if (current.type === 'kanji' || current.type === 'grammar') mult += (quiz.perks.n5DmgPct || 0) / 100;
+    if (isCrit) mult *= 1.45 + (quiz.perks.critMultBonus || 0);
+
+    const dmg = Math.round(baseDmg * mult);
+    quiz.lastDamage = dmg;
+    quiz.monsterHp = Math.max(0, quiz.monsterHp - dmg);
+
+    if (quiz.ultCharge < 3) {
+      quiz.ultCharge += 1;
+      if (quiz.ultCharge === 3) {
+        setTimeout(() => playUltimateReady(), 180);
+      }
+    }
+
+    if (isCrit) {
+      playCritHit();
+    } else {
+      playComboChime(quiz.combo);
+    }
+
+    // 漢字題或文法題答對時自動唸出日文加深聲音記憶
+    if (current.type === 'kanji' && current.vocab) {
+      speakText(current.vocab.kana, {
+        rate: appState.user.settings.speechRate,
+        voiceURI: appState.user.settings.voiceURI,
+      });
+    }
+
+    if (quiz.mode === 'weak' && current.vocab) {
       const id = current.vocab.id;
       const nextHits = (appState.user.weakProgress[id] || 0) + 1;
       if (nextHits >= 3) {
-        // 3 連勝清剿通關！
         const idx = appState.user.weakVocabIds.indexOf(id);
         if (idx >= 0) appState.user.weakVocabIds.splice(idx, 1);
         delete appState.user.weakProgress[id];
         appState.user.xp += 15;
+        appState.user.coins = (appState.user.coins || 0) + 40;
         quiz.masteredCount += 1;
         quiz.lastMasteredWord = current.vocab;
         touchActivityAndNotify();
@@ -1947,6 +3244,9 @@ function submitQuizAnswer(optIndex) {
     }
   } else {
     quiz.combo = 0;
+    quiz.hearts = Math.max(0, quiz.hearts - 1);
+    playWrongThud();
+
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate([60, 40, 60]);
@@ -1954,12 +3254,39 @@ function submitQuizAnswer(optIndex) {
         // ignore
       }
     }
-    // 答錯自動加入弱點池並重唸一次正確發音
-    addWeakVocabAuto(current.vocab.id);
-    playCurrentQuizAudio(0.75);
+
+    if (current.vocab) {
+      addWeakVocabAuto(current.vocab.id);
+      playCurrentQuizAudio(0.75);
+    } else if (current.grammar) {
+      if (!appState.user.n5Progress.weakGrammarIds.includes(current.grammar.id)) {
+        appState.user.n5Progress.weakGrammarIds.push(current.grammar.id);
+        persistUser();
+      }
+    }
   }
 
   renderQuizModal();
+
+  // 觸發打擊動畫與飄浮傷害數字
+  const arena = document.getElementById('battle-arena');
+  const heroBox = document.getElementById('battle-hero-box');
+  const monBox = document.getElementById('battle-monster-box');
+  if (arena) {
+    if (isCorrect) {
+      heroBox?.classList.add('lunge');
+      monBox?.classList.add('hit');
+      if (quiz.lastWasCrit) {
+        arena.classList.add('shake');
+        spawnFloatingText(arena, `⚡ 会心の一撃 -${quiz.lastDamage}!`, 'crit', 70, 34);
+      } else {
+        spawnFloatingText(arena, `-${quiz.lastDamage} HP`, 'damage', 72, 38);
+      }
+    } else {
+      arena.classList.add('shake');
+      spawnFloatingText(arena, '💔 受擊 -1 ❤️', 'hurt', 28, 38);
+    }
+  }
 }
 
 function nextQuizStep() {
@@ -1970,8 +3297,9 @@ function nextQuizStep() {
     quiz.answered = false;
     quiz.selectedIdx = -1;
     quiz.lastMasteredWord = null;
+    quiz.eliminatedIndices = [];
     renderQuizModal();
-    playCurrentQuizAudio(appState.user.settings.speechRate);
+    autoPlayBattleQuestionAudio();
     startQuizTimer();
   } else {
     finishQuizModal();
@@ -1985,9 +3313,39 @@ function finishQuizModal() {
   quiz.finished = true;
 
   const pct = Math.round((quiz.score / quiz.questions.length) * 100);
+  const won = quiz.monsterHp <= 0 || pct >= 80;
+  quiz.monsterDefeated = won;
   touchActivityAndNotify();
 
-  if (quiz.mode === 'daily') {
+  if (won) {
+    playVictoryFanfare();
+    const m = quiz.monster;
+    const coinMult = 1 + (quiz.perks.coinPct || 0) / 100;
+    const xpMult = 1 + (quiz.perks.xpPct || 0) / 100;
+    quiz.earnedCoins = Math.round(m.coinReward * coinMult);
+    quiz.earnedXp = Math.round(m.xpReward * xpMult);
+
+    appState.user.coins = (appState.user.coins || 0) + quiz.earnedCoins;
+    appState.user.xp += quiz.earnedXp;
+    appState.user.battle.totalWins = (appState.user.battle.totalWins || 0) + 1;
+    appState.user.battle.defeatedMonsters[m.id] = (appState.user.battle.defeatedMonsters[m.id] || 0) + 1;
+
+    if (!appState.user.battle.capturedMonsters.includes(m.id)) {
+      appState.user.battle.capturedMonsters.push(m.id);
+      quiz.newlyCaptured = true;
+    }
+    if (m.isBoss && !appState.user.battle.bossesCleared.includes(m.id)) {
+      appState.user.battle.bossesCleared.push(m.id);
+    }
+  } else {
+    // 即使惜敗也給予鼓勵參加獎
+    quiz.earnedCoins = Math.max(15, quiz.score * 10);
+    quiz.earnedXp = Math.max(5, quiz.score * 3);
+    appState.user.coins = (appState.user.coins || 0) + quiz.earnedCoins;
+    appState.user.xp += quiz.earnedXp;
+  }
+
+  if (quiz.mode === 'daily' || quiz.mode === 'boss') {
     if (pct >= 80) {
       completeMicroTask(appState.user.currentDay, 'quizPassed', true);
     }
@@ -2000,43 +3358,64 @@ function finishQuizModal() {
 
   persistUser();
   renderQuizModal();
+
+  if (won) {
+    const resBox = document.getElementById('battle-result-confetti');
+    if (resBox) spawnConfetti(resBox, 28);
+  }
 }
 
 function renderQuizModal() {
   const quiz = appState.quiz;
   if (!quiz) return;
   const showKanji = appState.user.settings.showKanji;
-  const titleText = quiz.mode === 'weak' ? '⚔️ 弱點清剿挑戰' : '🎧 今日聽音快篩';
+  const m = quiz.monster;
+  const titleText =
+    quiz.mode === 'weak'
+      ? '⚔️ 弱點復仇打怪戰'
+      : m.isBoss
+        ? `👑 魔王決戰｜${m.kanji}`
+        : `⚔️ 打怪特訓｜${m.kanji}`;
 
   if (quiz.finished) {
     const pct = Math.round((quiz.score / quiz.questions.length) * 100);
-    const passed = pct >= 80;
+    const won = quiz.monsterDefeated;
     elModalRoot.innerHTML = `
       <div class="modal-sheet">
         <div class="modal-header">
-          <h2 class="modal-title">${titleText}｜結算</h2>
+          <h2 class="modal-title">${escapeHtml(titleText)}｜戰果結算</h2>
           <button type="button" class="modal-close-btn" data-modal-action="close-quiz" aria-label="關閉">✕</button>
         </div>
         <div class="modal-body">
-          <div class="quiz-result-box">
-            <div style="font-size:44px;">${passed ? '🏆' : '💪'}</div>
-            <div class="quiz-score-big">${pct}%</div>
-            <p style="margin:4px 0 12px;font-weight:700;color:var(--ink-secondary);">
-              答對 ${quiz.score} / ${quiz.questions.length} 題 ｜ 最高連擊 ${quiz.maxCombo} Combo
+          <div class="quiz-result-box" id="battle-result-confetti" style="position:relative;overflow:hidden;">
+            <div style="width:96px;height:90px;margin:0 auto 4px;${won ? '' : 'opacity:0.75;'}">
+              ${renderMonsterSVG(m.id)}
+            </div>
+            <div class="quiz-score-big">${won ? '🏆 討伐成功！' : `${pct}%`}</div>
+            <p style="margin:4px 0 10px;font-weight:700;color:var(--ink-secondary);">
+              命中 ${quiz.score} / ${quiz.questions.length} 題（${pct}%）｜最高連擊 ${quiz.maxCombo} Combo
             </p>
+            <div style="display:flex;justify-content:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+              <span class="ac-coin-pill">💰 +${quiz.earnedCoins} 円</span>
+              <span class="ac-lv-leaf">⚡ +${quiz.earnedXp} XP</span>
+              ${quiz.newlyCaptured ? `<span class="n5-gq-tag">📖 新收服：${escapeHtml(m.kanji)}！</span>` : ''}
+            </div>
             ${
-              quiz.mode === 'daily' && passed
-                ? '<div class="quiz-feedback-box ok" style="margin-bottom:12px;">⚡ 達成 80% 門檻！微任務「聽音快篩」已完成（+25 XP）</div>'
-                : quiz.mode === 'weak' && quiz.masteredCount > 0
-                  ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">🎯 本輪成功消滅 ${quiz.masteredCount} 個紅燈弱點（+${quiz.masteredCount * 15} XP）！</div>`
-                  : '<div class="quiz-feedback-box ng" style="margin-bottom:12px;">答錯的單字已自動加入「弱點池」，隨時可回來清剿複習！</div>'
+              quiz.mode === 'weak' && quiz.masteredCount > 0
+                ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">🎯 成功淨化 ${quiz.masteredCount} 個紅燈弱點（額外 +${quiz.masteredCount * 15} XP・+${quiz.masteredCount * 40} 円）！</div>`
+                : won
+                  ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">💡 怪物圖鑑筆記：${escapeHtml(m.tip)}</div>`
+                  : '<div class="quiz-feedback-box ng" style="margin-bottom:12px;">差一點就打倒牠了！答錯題目已收錄至弱點池，換上裝備再戰一場吧！</div>'
             }
             ${
               quiz.pendingChest
-                ? `<button type="button" class="btn btn-primary btn-block" style="margin-bottom:8px;" data-modal-action="open-pending-chest">🎁 發現神秘寶箱！點我開啟</button>`
+                ? `<button type="button" class="btn btn-primary btn-block" style="margin-bottom:8px;" data-modal-action="open-pending-chest">🎁 怪物掉落了神秘寶箱！點我開啟</button>`
                 : ''
             }
-            <button type="button" class="btn btn-secondary btn-block" data-modal-action="close-quiz">返回學習頁面</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-secondary" style="flex:1;" data-modal-action="open-shop-from-battle">🏪 去買傢俱</button>
+              <button type="button" class="btn btn-primary" style="flex:1;" data-modal-action="close-quiz">返回小鎮</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2045,84 +3424,165 @@ function renderQuizModal() {
   }
 
   const current = quiz.questions[quiz.index];
-  const v = current.vocab;
-  const kanjiPart = showKanji && v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
+  const hpPct = Math.max(0, Math.round((quiz.monsterHp / quiz.monsterMaxHp) * 100));
+  const heartsStr =
+    '❤️'.repeat(quiz.hearts) + '🖤'.repeat(Math.max(0, quiz.maxHearts - quiz.hearts));
+  const maxT = quiz.maxTime || 12;
 
   const optionsHtml = current.options
     .map((opt, idx) => {
       let cls = '';
+      const isElim = quiz.eliminatedIndices.includes(idx);
+      if (isElim) cls = 'eliminated';
       if (quiz.answered) {
         if (opt.isCorrect) cls = 'correct';
         else if (idx === quiz.selectedIdx) cls = 'wrong';
       }
       return `
-        <button type="button" class="quiz-opt-btn ${cls}" data-modal-action="quiz-answer" data-idx="${idx}" ${quiz.answered ? 'disabled' : ''}>
-          ${escapeHtml(opt.meaning)}
+        <button
+          type="button"
+          class="quiz-opt-btn ${cls}"
+          data-modal-action="quiz-answer"
+          data-idx="${idx}"
+          ${quiz.answered || isElim ? 'disabled' : ''}
+        >
+          ${escapeHtml(opt.label ?? opt.meaning)}
         </button>
       `;
     })
     .join('');
 
+  let promptPanelHtml = '';
+  if (current.type === 'kanji' && current.vocab) {
+    const v = current.vocab;
+    promptPanelHtml = `
+      <div class="quiz-audio-panel">
+        <div style="font-size:12px;font-weight:700;color:var(--life);">🈯 N5 漢字讀音特訓：請選出正確的平假名讀音</div>
+        <div class="kanji-quiz-display">${escapeHtml(v.kanji)}</div>
+        <div style="font-size:12.5px;color:var(--ink-secondary);">
+          ${quiz.answered ? `意思：${escapeHtml(v.meaning)}` : `提示（中文意思）：${escapeHtml(v.meaning)}`}
+        </div>
+      </div>
+    `;
+  } else if (current.type === 'grammar' && current.grammar) {
+    const g = current.grammar;
+    promptPanelHtml = `
+      <div class="quiz-audio-panel">
+        <div style="font-size:12px;font-weight:700;color:#4338CA;">🧩 ${escapeHtml(g.tag)}：請選出（　）最正確的答案</div>
+        <div class="grammar-quiz-display">${escapeHtml(showKanji ? g.questionJa : g.questionKana)}</div>
+        <div style="font-size:12.5px;color:var(--ink-secondary);">${escapeHtml(g.questionZh)}</div>
+      </div>
+    `;
+  } else {
+    const v = current.vocab;
+    const kanjiPart = showKanji && v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
+    promptPanelHtml = `
+      <div class="quiz-audio-panel">
+        <div style="font-size:13px;font-weight:700;color:var(--ink-secondary);">
+          ${quiz.answered ? `${escapeHtml(v.kana)}${kanjiPart}` : '👂 仔細聽日語發音，發動聽音斬擊！'}
+        </div>
+        <div class="quiz-audio-btns">
+          <button type="button" class="btn btn-primary" data-modal-action="quiz-replay" data-rate="1">🔊 重聽</button>
+          <button type="button" class="btn btn-secondary" data-modal-action="quiz-replay" data-rate="0.75">🐢 0.75x 慢速</button>
+        </div>
+      </div>
+    `;
+  }
+
   let feedbackHtml = '';
   if (quiz.answered) {
     const isCorrect = quiz.selectedIdx >= 0 && current.options[quiz.selectedIdx]?.isCorrect;
-    if (quiz.lastMasteredWord) {
+    if (current.type === 'grammar' && current.grammar) {
+      const g = current.grammar;
       feedbackHtml = `
-        <div class="quiz-feedback-box ok">
-          🎉 <strong>已完全掌握！</strong>「${escapeHtml(v.kana)}${kanjiPart}」累計答對 3 次，已自動移出弱點池並獲得 <strong>+15 XP</strong>！
+        <div class="quiz-feedback-box ${isCorrect ? 'ok' : 'ng'}">
+          ${isCorrect ? (quiz.lastWasCrit ? '⚡ <strong>会心の一撃！</strong>' : '✅ <strong>文法魔法命中！</strong>') : `❌ 正解：<strong>${escapeHtml(g.options[g.answerIndex])}</strong>`}<br/>
+          <span style="font-size:12.5px;">💡 ${escapeHtml(g.explanation)}</span>
         </div>
       `;
-    } else if (isCorrect) {
-      const weakNote =
-        quiz.mode === 'weak'
-          ? `（清剿進度 ${appState.user.weakProgress[v.id] || 0}/3）`
-          : '';
-      feedbackHtml = `
-        <div class="quiz-feedback-box ok">
-          ✅ 答對了！<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)} ${weakNote}
-        </div>
-      `;
-    } else {
-      feedbackHtml = `
-        <div class="quiz-feedback-box ng">
-          ❌ 正確答案：<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)}<br/>
-          <span style="font-size:12px;">已自動用慢速重唸一次，並加入「弱點池」加強複習 🚩</span>
-        </div>
-      `;
+    } else if (current.vocab) {
+      const v = current.vocab;
+      const kanjiPart = v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
+      if (quiz.lastMasteredWord) {
+        feedbackHtml = `
+          <div class="quiz-feedback-box ok">
+            🎉 <strong>紅燈徹底淨化！</strong>「${escapeHtml(v.kana)}${kanjiPart}」累計答對 3 次，獲得 <strong>+15 XP・+40 円</strong>！
+          </div>
+        `;
+      } else if (isCorrect) {
+        const weakNote =
+          quiz.mode === 'weak' ? `（復仇進度 ${appState.user.weakProgress[v.id] || 0}/3）` : '';
+        feedbackHtml = `
+          <div class="quiz-feedback-box ok">
+            ${quiz.lastWasCrit ? '⚡ <strong>秒答暴擊！</strong>' : '✅ <strong>攻擊命中！</strong>'}
+            <strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)} ${weakNote}
+          </div>
+        `;
+      } else {
+        feedbackHtml = `
+          <div class="quiz-feedback-box ng">
+            ❌ 正確答案：<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)}<br/>
+            <span style="font-size:12px;">已自動加入「弱點池」加強守護 🚩</span>
+          </div>
+        `;
+      }
     }
   }
+
+  const ultReady = quiz.ultCharge >= 3 && !quiz.answered;
 
   elModalRoot.innerHTML = `
     <div class="modal-sheet">
       <div class="modal-header">
-        <h2 class="modal-title">${titleText}</h2>
+        <h2 class="modal-title">${escapeHtml(titleText)}</h2>
         <button type="button" class="modal-close-btn" data-modal-action="close-quiz" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
-        <div class="quiz-topbar">
-          <span>第 ${quiz.index + 1} / ${quiz.questions.length} 題</span>
-          <span class="combo-pill">🔥 ${quiz.combo} Combo</span>
+        <!-- 3D 動森風戰鬥舞台 -->
+        <div class="battle-arena" id="battle-arena">
+          <div class="battle-hud-row">
+            <div class="battle-hearts" title="玩家生命值">${heartsStr}</div>
+            <div class="battle-monster-hp-box">
+              <div class="battle-monster-name">${escapeHtml(m.kanji)}｜HP ${quiz.monsterHp}/${quiz.monsterMaxHp}</div>
+              <div class="battle-hp-track">
+                <div class="battle-hp-fill" style="width:${hpPct}%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="battle-fighters-row">
+            <div class="battle-hero-box" id="battle-hero-box">
+              ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'happy', includeBuddy: true })}
+            </div>
+            <div class="battle-monster-box" id="battle-monster-box">
+              ${renderMonsterSVG(m.id)}
+            </div>
+          </div>
         </div>
+
+        <div class="battle-ult-bar">
+          <span class="battle-attack-tag">${escapeHtml(current.attackLabel || '⚔️ 攻擊')}｜第 ${quiz.index + 1}/${quiz.questions.length} 回合</span>
+          <button
+            type="button"
+            class="battle-ult-btn ${ultReady ? 'ready' : ''}"
+            data-modal-action="battle-ult"
+            ${ultReady ? '' : 'disabled'}
+          >
+            🌟 必殺技 (${quiz.ultCharge}/3)
+          </button>
+          <span class="combo-pill">🔥 ${quiz.combo}</span>
+        </div>
+
         <div class="quiz-timer-track">
-          <div class="quiz-timer-fill" id="quiz-timer-fill" style="width:${Math.round((quiz.timeLeft / 12) * 100)}%"></div>
+          <div class="quiz-timer-fill" id="quiz-timer-fill" style="width:${Math.round((quiz.timeLeft / maxT) * 100)}%"></div>
         </div>
 
-        <div class="quiz-audio-panel">
-          <div style="font-size:13px;font-weight:700;color:var(--ink-secondary);">
-            ${quiz.answered ? `${escapeHtml(v.kana)}${kanjiPart}` : '👂 仔細聽日語發音，選出正確中文意思'}
-          </div>
-          <div class="quiz-audio-btns">
-            <button type="button" class="btn btn-primary" data-modal-action="quiz-replay" data-rate="1">🔊 重聽</button>
-            <button type="button" class="btn btn-secondary" data-modal-action="quiz-replay" data-rate="0.75">🐢 0.75x 慢速</button>
-          </div>
-        </div>
-
+        ${promptPanelHtml}
         <div class="quiz-options">${optionsHtml}</div>
         ${feedbackHtml}
 
         ${
           quiz.answered
-            ? `<button type="button" class="btn btn-primary btn-block" style="margin-top:12px;" data-modal-action="quiz-next">${quiz.index + 1 < quiz.questions.length ? '下一題 →' : '查看成績結算'}</button>`
+            ? `<button type="button" class="btn btn-primary btn-block" style="margin-top:11px;" data-modal-action="quiz-next">${quiz.index + 1 < quiz.questions.length ? '下一回合 →' : '查看討伐戰果'}</button>`
             : ''
         }
       </div>
@@ -2673,9 +4133,136 @@ elModalRoot.addEventListener('click', async (e) => {
 
   if (act === 'equip-item') {
     appState.user.rpg.equipped[el.dataset.slot] = el.dataset.id;
+    playFurniturePlace();
     persistUser();
     renderBagModal();
-    showToast('已換上新裝備 ✨');
+    showToast('已換上新裝備與技能 ✨');
+    return;
+  }
+
+  // 🪞 造型捏臉操作
+  if (act === 'creator-gender') {
+    const val = el.dataset.val;
+    const presetObj = APPEARANCE_OPTIONS.genders.find((g) => g.id === val);
+    appState.user.appearance.gender = val;
+    if (presetObj?.preset) {
+      Object.assign(appState.user.appearance, presetObj.preset);
+    }
+    playBubblePop();
+    persistUser();
+    renderCreatorModal();
+    return;
+  }
+
+  if (act === 'creator-set') {
+    const field = el.dataset.field;
+    const val = el.dataset.val;
+    if (field && val) {
+      appState.user.appearance[field] = val;
+      playBubblePop();
+      persistUser();
+      renderCreatorModal();
+    }
+    return;
+  }
+
+  if (act === 'creator-toggle') {
+    const field = el.dataset.field;
+    if (field) {
+      appState.user.appearance[field] = !appState.user.appearance[field];
+      playBubblePop();
+      persistUser();
+      renderCreatorModal();
+    }
+    return;
+  }
+
+  // 🏪 狸克商店購買與擺放
+  if (act === 'shop-filter') {
+    appState.shopFilter = el.dataset.filter || 'all';
+    renderShopModal();
+    return;
+  }
+
+  if (act === 'shop-buy') {
+    const itemId = el.dataset.itemId;
+    const furn = getFurnitureById(itemId);
+    if (!furn) return;
+    if (appState.user.town.ownedFurnitureIds.includes(itemId)) {
+      showToast('這件傢俱已經擁有囉！');
+      return;
+    }
+    if ((appState.user.coins || 0) < furn.price) {
+      playWrongThud();
+      showToast(`日幣不足（還差 ${furn.price - (appState.user.coins || 0)} 円）！快去打怪或解任務賺日幣吧 💪`);
+      return;
+    }
+    appState.user.coins -= furn.price;
+    appState.user.town.ownedFurnitureIds.push(itemId);
+    // 自動擺入對應主題場景（診所或街區）並切換過去展示
+    const targetZone = furn.category === 'town' ? 'town' : 'clinic';
+    const list = appState.user.town.placements[targetZone];
+    const newUid = `p_${Date.now().toString(36)}`;
+    const randX = Math.round(22 + Math.random() * 56);
+    const randY = Math.round(52 + Math.random() * 28);
+    list.push({ uid: newUid, itemId, x: randX, y: randY, flip: false });
+    appState.user.town.currentZone = targetZone;
+    appState.selectedFurnUid = newUid;
+    playCoinJingle();
+    persistUser();
+    renderShopModal();
+    handleSpeakSingle(furn.kana, null);
+    showToast(`🎉 已購入「${furn.kanji}」並擺進${targetZone === 'clinic' ? '小診所' : '小鎮街區'}！`);
+    return;
+  }
+
+  if (act === 'shop-place-now') {
+    const itemId = el.dataset.itemId;
+    const furn = getFurnitureById(itemId);
+    if (!furn) return;
+    const zone = getCurrentZone();
+    const newUid = `p_${Date.now().toString(36)}`;
+    appState.user.town.placements[zone].push({
+      uid: newUid,
+      itemId,
+      x: 50,
+      y: 66,
+      flip: false,
+    });
+    appState.selectedFurnUid = newUid;
+    playFurniturePlace();
+    persistUser();
+    renderShopModal();
+    showToast(`📦 已將「${furn.kanji}」擺進目前場景！`);
+    return;
+  }
+
+  if (act === 'open-shop-from-battle') {
+    closeModal();
+    await renderCurrentTab();
+    openShopModal();
+    return;
+  }
+
+  if (act === 'dex-challenge-boss') {
+    const bossId = el.dataset.bossId;
+    await loadAllAvailableDays();
+    const allVocab = getAllLoadedVocab();
+    const allGrammar = getAllLoadedGrammarQuizzes();
+    closeModal();
+    await startBattleModal({
+      mode: 'boss',
+      style: 'mixed',
+      targetVocab: allVocab,
+      distractorPool: allVocab,
+      grammarPool: allGrammar,
+      bossId,
+    });
+    return;
+  }
+
+  if (act === 'battle-ult') {
+    castBattleUltimate();
     return;
   }
 
@@ -2705,6 +4292,7 @@ elModalRoot.addEventListener('click', async (e) => {
   if (act === 'reveal-chest') {
     if (appState.chestReward) {
       appState.chestReward.opened = true;
+      playVictoryFanfare();
       renderChestModal();
       if (appState.chestReward.reward?.type === 'equipment') {
         handleSpeakSingle(appState.chestReward.reward.item.kana, null);
@@ -2773,41 +4361,141 @@ elMain.addEventListener('click', async (e) => {
   const action = actionEl.dataset.action;
 
   if (action === 'tap-adventurer') {
-    const now = Date.now();
-    appState.advTapTimestamps = appState.advTapTimestamps.filter((ts) => now - ts < 3500);
-    appState.advTapTimestamps.push(now);
-
-    const line = pickAdventurerLine({
-      rapidTapCount: appState.advTapTimestamps.length,
-    });
-    if (line.isEasterEgg) {
-      appState.advTapTimestamps = [];
-    }
-
-    appState.advMood = line.mood || 'happy';
-    appState.advBubble = { kana: line.kana, zh: line.zh, flipped: false };
-
-    await renderTodayTab();
-    const stage = document.getElementById('adventurer-stage');
-    if (stage) {
-      stage.classList.add('bounce');
-      if (appState.advBounceTimer) clearTimeout(appState.advBounceTimer);
-      appState.advBounceTimer = setTimeout(() => stage.classList.remove('bounce'), 380);
-    }
-    handleSpeakSingle(line.kana, null);
+    triggerVillagerGreeting();
     return;
   }
 
-  if (action === 'flip-bubble') {
-    if (appState.advBubble) {
-      appState.advBubble.flipped = !appState.advBubble.flipped;
-      await renderTodayTab();
-    }
+  if (action === 'dismiss-stage-bubble') {
+    appState.advBubble = null;
+    actionEl.remove();
+    return;
+  }
+
+  if (action === 'open-creator') {
+    openCreatorModal();
     return;
   }
 
   if (action === 'open-bag') {
     openBagModal();
+    return;
+  }
+
+  if (action === 'open-shop') {
+    openShopModal();
+    return;
+  }
+
+  if (action === 'open-dex') {
+    openDexModal();
+    return;
+  }
+
+  if (action === 'toggle-sfx') {
+    const next = appState.user.settings.soundEnabled === false;
+    appState.user.settings.soundEnabled = next;
+    setSfxEnabled(next);
+    if (next) playComboChime(3);
+    persistUser();
+    await renderCurrentTab();
+    showToast(next ? '🔊 已開啟遊戲音效' : '🔇 已將遊戲音效靜音（不影響日語發音）');
+    return;
+  }
+
+  if (action === 'toggle-stage-collapse') {
+    stopTownWalkLoop();
+    appState.user.settings.stageCollapsed = !appState.user.settings.stageCollapsed;
+    persistUser();
+    await renderTodayTab();
+    return;
+  }
+
+  if (action === 'switch-zone') {
+    switchTownZone(actionEl.dataset.zone);
+    return;
+  }
+
+  if (action === 'toggle-town-edit') {
+    stopTownWalkLoop();
+    appState.townEditMode = !appState.townEditMode;
+    appState.advBubble = null;
+    if (appState.townEditMode) {
+      const first = getZonePlacements()[0];
+      appState.selectedFurnUid = first ? first.uid : null;
+      playFurniturePlace();
+    } else {
+      appState.selectedFurnUid = null;
+      playCoinJingle();
+    }
+    await renderTodayTab();
+    return;
+  }
+
+  if (action === 'toggle-town-expand') {
+    appState.townExpanded = !appState.townExpanded;
+    await renderTodayTab();
+    return;
+  }
+
+  if (action === 'town-inspect-near') {
+    inspectNearestFurniture();
+    return;
+  }
+
+  if (action === 'town-furn-speak') {
+    const entry = getZonePlacements().find((p) => p.uid === actionEl.dataset.uid);
+    if (entry) {
+      const furn = getFurnitureById(entry.itemId);
+      if (furn) handleSpeakSingle(furn.kana, null);
+    }
+    return;
+  }
+
+  if (action === 'town-furn-flip') {
+    const entry = getZonePlacements().find((p) => p.uid === actionEl.dataset.uid);
+    if (entry) {
+      entry.flip = !entry.flip;
+      playFurniturePlace();
+      persistUser();
+      await renderTodayTab();
+    }
+    return;
+  }
+
+  if (action === 'town-furn-store') {
+    const zone = getCurrentZone();
+    const list = appState.user.town.placements[zone];
+    const idx = list.findIndex((p) => p.uid === actionEl.dataset.uid);
+    if (idx >= 0) {
+      const removed = list.splice(idx, 1)[0];
+      const furn = getFurnitureById(removed.itemId);
+      appState.selectedFurnUid = list[0]?.uid || null;
+      playFurniturePlace();
+      persistUser();
+      await renderTodayTab();
+      if (furn) showToast(`📦 已將「${furn.kanji}」收回倉庫`);
+    }
+    return;
+  }
+
+  if (action === 'town-place-owned') {
+    const itemId = actionEl.dataset.itemId;
+    const furn = getFurnitureById(itemId);
+    if (!furn) return;
+    const zone = getCurrentZone();
+    const newUid = `p_${Date.now().toString(36)}`;
+    appState.user.town.placements[zone].push({
+      uid: newUid,
+      itemId,
+      x: 50,
+      y: 66,
+      flip: false,
+    });
+    appState.selectedFurnUid = newUid;
+    playFurniturePlace();
+    persistUser();
+    await renderTodayTab();
+    handleSpeakSingle(furn.kana, null);
     return;
   }
 
@@ -2823,10 +4511,131 @@ elMain.addEventListener('click', async (e) => {
     return;
   }
 
-  if (action === 'quest-quiz' || action === 'start-daily-quiz') {
+  if (action === 'quest-quiz' || action === 'start-daily-quiz' || action === 'start-battle') {
+    await loadAllAvailableDays();
     const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
     if (!dayData) return;
-    startQuizModal('daily', dayData.vocab, dayData.vocab);
+    const style = actionEl.dataset.style || 'mixed';
+    const allGrammar = getAllLoadedGrammarQuizzes();
+    const dayGrammar = Array.isArray(dayData.grammarQuizzes) && dayData.grammarQuizzes.length >= 4
+      ? [...dayData.grammarQuizzes, ...allGrammar.filter((g) => g.day !== dayData.day)]
+      : allGrammar;
+    await startBattleModal({
+      mode: 'daily',
+      style,
+      targetVocab: dayData.vocab,
+      distractorPool: getAllLoadedVocab(),
+      grammarPool: style === 'grammar' ? dayGrammar : dayData.grammarQuizzes || allGrammar,
+    });
+    return;
+  }
+
+  if (action === 'start-boss-battle') {
+    await loadAllAvailableDays();
+    const allVocab = getAllLoadedVocab();
+    const allGrammar = getAllLoadedGrammarQuizzes();
+    await startBattleModal({
+      mode: 'boss',
+      style: 'mixed',
+      targetVocab: allVocab,
+      distractorPool: allVocab,
+      grammarPool: allGrammar,
+      bossId: actionEl.dataset.bossId || 'boss_day05',
+    });
+    return;
+  }
+
+  if (action === 'start-vocab-kanji-quiz') {
+    await loadAllAvailableDays();
+    const filtered = getFilteredVocabList();
+    if (filtered.length === 0) {
+      showToast('目前篩選範圍沒有單字');
+      return;
+    }
+    await startBattleModal({
+      mode: 'vocab',
+      style: 'kanji',
+      targetVocab: filtered,
+      distractorPool: getAllLoadedVocab(),
+    });
+    return;
+  }
+
+  // ✍️ B2 今日 N5 助詞／文法即時作答
+  if (action === 'answer-n5-grammar') {
+    const gqId = actionEl.dataset.gqId;
+    const optIdx = Number(actionEl.dataset.opt);
+    const dayData = appState.daysCache.get(appState.user.currentDay);
+    const gq = dayData?.grammarQuizzes?.find((x) => x.id === gqId);
+    if (!gq) return;
+
+    appState.grammarAnswers[gqId] = optIdx;
+    const isCorrect = optIdx === gq.answerIndex;
+    if (isCorrect) {
+      if (!appState.user.n5Progress.answeredGrammarIds.includes(gqId)) {
+        appState.user.n5Progress.answeredGrammarIds.push(gqId);
+        appState.user.xp += 10;
+        appState.user.coins = (appState.user.coins || 0) + 25;
+        playCoinJingle();
+        touchActivityAndNotify();
+        persistUser();
+        showToast('✅ 答對了！獲得 +10 XP・+25 円');
+      } else {
+        playComboChime(2);
+      }
+      const completedSentence = gq.questionKana.replace(/（[^）]*）/, gq.options[gq.answerIndex]);
+      handleSpeakSingle(completedSentence, null);
+    } else {
+      playWrongThud();
+      if (!appState.user.n5Progress.weakGrammarIds.includes(gqId)) {
+        appState.user.n5Progress.weakGrammarIds.push(gqId);
+        persistUser();
+      }
+    }
+    await renderTodayTab();
+    return;
+  }
+
+  if (action === 'reset-today-grammar') {
+    const dayData = appState.daysCache.get(appState.user.currentDay);
+    if (dayData?.grammarQuizzes) {
+      for (const gq of dayData.grammarQuizzes) {
+        delete appState.grammarAnswers[gq.id];
+      }
+    }
+    await renderTodayTab();
+    showToast('已重置本區選項，可重新作答練習！');
+    return;
+  }
+
+  // 📝 B3 對話／短段落理解測驗即時作答
+  if (action === 'answer-dialogue-comp') {
+    const dlgId = actionEl.dataset.dlgId;
+    const cqId = actionEl.dataset.cqId;
+    const optIdx = Number(actionEl.dataset.opt);
+    const dayData = appState.daysCache.get(appState.user.currentDay);
+    const dlg = dayData?.dialogues?.find((d) => d.id === dlgId);
+    const cq = dlg?.comprehension?.find((q) => q.id === cqId);
+    if (!cq) return;
+
+    appState.compAnswers[cqId] = optIdx;
+    const isCorrect = optIdx === cq.answerIndex;
+    if (isCorrect) {
+      if (!appState.user.n5Progress.answeredCompIds.includes(cqId)) {
+        appState.user.n5Progress.answeredCompIds.push(cqId);
+        appState.user.xp += 15;
+        appState.user.coins = (appState.user.coins || 0) + 30;
+        playCoinJingle();
+        touchActivityAndNotify();
+        persistUser();
+        showToast('🎉 聽讀理解正確！獲得 +15 XP・+30 円');
+      } else {
+        playComboChime(3);
+      }
+    } else {
+      playWrongThud();
+    }
+    await renderTodayTab();
     return;
   }
 
@@ -2847,7 +4656,7 @@ elMain.addEventListener('click', async (e) => {
     await loadAllAvailableDays();
     const weakList = getFilteredWeakVocab();
     if (weakList.length === 0) {
-      showToast('弱點池目前是空的！先去單字表標記 🚩 或做聽音快篩吧');
+      showToast('弱點池目前是空的！先去單字表標記 🚩 或挑戰打怪吧');
       return;
     }
     startQuizModal('weak', weakList, getAllLoadedVocab());
@@ -3144,17 +4953,56 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'reset-all') {
-    const ok1 = window.confirm('確定要清除所有學習打卡紀錄、XP、裝備與弱點標記嗎？');
+    const ok1 = window.confirm('確定要清除所有學習打卡紀錄、XP、小鎮傢俱與弱點標記嗎？');
     if (!ok1) return;
     const ok2 = window.confirm('再次確認：此動作無法復原，確定重置？');
     if (!ok2) return;
     stopBlindPlayback();
+    stopTownWalkLoop();
     appState.user = resetState();
+    setSfxEnabled(appState.user.settings.soundEnabled !== false);
     appState.expandedVocabIds.clear();
+    appState.grammarAnswers = {};
+    appState.compAnswers = {};
     appState.advBubble = null;
     updateHeaderAndBadges();
     renderSettingsTab();
     showToast('已重置所有本機學習資料');
+  }
+});
+
+// 支援電腦鍵盤 WASD ／ 方向鍵在小診所與街區內自由走動，按 E 調查旁邊傢俱
+const KEY_TO_DIR = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+};
+
+window.addEventListener('keydown', (e) => {
+  if (appState.activeTab !== 'today' || appState.activeModal || appState.townEditMode) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  const dir = KEY_TO_DIR[e.code];
+  if (dir) {
+    e.preventDefault();
+    appState.heldDirs.add(dir);
+    ensureTownWalkLoop();
+  } else if (e.code === 'KeyE') {
+    e.preventDefault();
+    inspectNearestFurniture();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const dir = KEY_TO_DIR[e.code];
+  if (dir) {
+    appState.heldDirs.delete(dir);
   }
 });
 
@@ -3195,9 +5043,10 @@ elImportFileInput.addEventListener('change', async (e) => {
     const text = await file.text();
     const restored = parseImportedJSON(text);
     appState.user = saveState(restored);
+    setSfxEnabled(appState.user.settings.soundEnabled !== false);
     updateHeaderAndBadges();
     renderSettingsTab();
-    showToast('學習進度與 RPG 裝備還原成功 🎉');
+    showToast('學習進度、小鎮佈置與角色造型還原成功 🎉');
   } catch (err) {
     showToast(`匯入失敗：${err.message}`);
   }
