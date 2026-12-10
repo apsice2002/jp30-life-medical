@@ -77,7 +77,7 @@
       "lifeTopic": "存在句（あります・います）、方位詞（上・下・前・後・隣・間）與 N5 必考人數／日期特殊讀音",
       "medicalTopic": "描述疼痛確切位置（右・左・奥・周り）與藥品劑量（錠・包・回・日分）",
       "file": "day06.json",
-      "available": false
+      "available": true
     },
     {
       "day": 7,
@@ -87,7 +87,7 @@
       "lifeTopic": "動詞ます形完整四態（ます／ません／ました／ませんでした）與 N5 核心助詞（を・で・に・へ）防呆",
       "medicalTopic": "詢問三餐飲食、睡眠時間、日常習慣與昨日症狀經過",
       "file": "day07.json",
-      "available": false
+      "available": true
     },
     {
       "day": 8,
@@ -97,7 +97,7 @@
       "lifeTopic": "動詞「て形」請求（〜てください）、進行式（〜ています）與動作先後（〜てから・〜まえに）",
       "medicalTopic": "理學檢查配合指令（請坐・深呼吸・張嘴・先量血壓再進診間）",
       "file": "day08.json",
-      "available": false
+      "available": true
     },
     {
       "day": 9,
@@ -107,7 +107,7 @@
       "lifeTopic": "詢問許可（〜てもいいですか）、禁止（〜てはいけません）、ない形（〜ないで）與義務（〜なければ）",
       "medicalTopic": "醫囑生活注意事項（洗澡、飲酒、開車）與用藥禁忌確認（飯前飯後、空腹、切勿忘記）",
       "file": "day09.json",
-      "available": false
+      "available": true
     },
     {
       "day": 10,
@@ -117,7 +117,7 @@
       "lifeTopic": "願望（〜たい・〜がほしい）、喜好能力用が（好き・上手・わかる）、疑問詞＋か／も 與邀約（〜ましょう）",
       "medicalTopic": "初診問診全流程旁聽（主訴願望確認＋聽不懂時的救命溝通句）",
       "file": "day10.json",
-      "available": false
+      "available": true
     },
     {
       "day": 11,
