@@ -2922,3 +2922,191 @@ a {
   color: #BAE6FD;
   margin-bottom: 10px;
 }
+
+
+/* ==========================================================================
+   6 分頁底部導覽、完整文法解說＋變化表、例句聽讀頁與全螢幕例句區
+   ========================================================================== */
+
+.bottom-nav {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.nav-item {
+  font-size: 10.5px;
+}
+
+/* 完整文法解說與變化對照表 */
+.grammar-guide-box {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--med);
+  border-radius: 10px;
+  padding: 10px 11px;
+  margin: 8px 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.grammar-guide-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--med);
+  margin-bottom: 4px;
+}
+
+.variation-box {
+  margin: 8px 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.variation-head {
+  padding: 6px 10px;
+  background: var(--surface-subtle);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.variation-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+}
+
+.variation-row:last-child {
+  border-bottom: none;
+}
+
+.variation-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--life);
+  background: var(--life-soft);
+  padding: 2px 6px;
+  border-radius: 6px;
+  min-width: 72px;
+  text-align: center;
+}
+
+.variation-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.variation-jp {
+  font-family: var(--font-jp);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.variation-zh {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.example-tag-pill {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  margin-left: 4px;
+}
+
+/* 新頁面：例句聽讀卡片 */
+.sentence-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sentence-card.medical {
+  background: #F6FCFB;
+  border-color: var(--med-border);
+}
+
+.sentence-card.is-playing {
+  border-color: var(--med);
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.22);
+}
+
+.sentence-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sentence-ex-box {
+  margin-top: 9px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(241, 245, 249, 0.72);
+  border: 1px solid var(--border);
+}
+
+.sentence-ex-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--med);
+  margin-bottom: 3px;
+}
+
+/* 全螢幕播放器：簡單例句大字區 */
+.fs-phase-badge.ex {
+  background: rgba(56, 189, 248, 0.24);
+  color: #BAE6FD;
+}
+
+.fs-example-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  max-width: 95%;
+  width: 100%;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.fs-example-box.speaking-ex {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(125, 211, 252, 0.6);
+}
+
+.fs-example-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7DD3FC;
+  margin-bottom: 5px;
+}
+
+.fs-example-jp {
+  font-family: var(--font-jp);
+  font-size: clamp(1.25rem, 5.4vw, 2.05rem);
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.38;
+}
+
+.fs-example-zh {
+  font-size: clamp(0.95rem, 3.8vw, 1.3rem);
+  font-weight: 600;
+  color: #CBD5E1;
+  margin-top: 6px;
+}

@@ -429,6 +429,16 @@ function openFullscreenPlayerModal() {
   elModalRoot.classList.remove('hidden');
 }
 
+function getBlindModeLabel(mode) {
+  if (mode === 'ja_zh') return '🌐 日1→中';
+  if (mode === 'ja2_zh') return '🔁🌐 日2→中';
+  return '🔁 日文 2 遍';
+}
+
+function getSentenceModeLabel(mode) {
+  return mode === 'ja2_zh_ex' ? '🔁🌐 日2→中→例句' : '🌐💬 日1→中→例句';
+}
+
 function renderFullscreenPlayerModal() {
   const bp = appState.blindPlayer;
   if (!bp || bp.playlist.length === 0) return;
@@ -437,28 +447,45 @@ function renderFullscreenPlayerModal() {
   const total = bp.playlist.length;
   const showKanji = appState.user.settings.showKanji;
   const rate = appState.user.settings.speechRate;
-  const mode = appState.user.settings.blindMode || 'ja2';
-  const shuffle = Boolean(appState.user.settings.blindShuffle);
   const isDialogue = bp.kind === 'dialogue';
+  const isSentence = bp.kind === 'sentence';
+  const mode = isSentence
+    ? appState.user.settings.sentencePlayMode || 'ja_zh_ex'
+    : appState.user.settings.blindMode || 'ja2';
+  const shuffle = Boolean(appState.user.settings.blindShuffle);
   const flagged = !isDialogue && isWeakVocab(item.id);
   const isMed = item.track === 'medical';
   const hasKanji = showKanji && item.kanji && item.kanji !== item.kana;
 
   const meaningText = item.meaning || item.zh || '';
+  const exampleJpText = showKanji ? item.exampleJa || item.exampleKana || '' : item.exampleKana || '';
   const isHiddenByBlind = bp.blindMask && !bp.peeked && !bp.paused && bp.passNumber === 1 && bp.phase === 'ja';
 
   const phaseText = bp.paused
     ? '⏸ 已暫停播放'
-    : bp.phase === 'zh'
-      ? '🗣️ 正在朗讀中文意思…'
-      : isHiddenByBlind
-        ? '👂 第 1 遍盲聽中（第 2 遍自動揭曉）'
-        : '🔊 正在朗讀日語發音…';
-  const phaseCls = bp.paused ? '' : bp.phase === 'zh' ? 'zh' : 'ja';
+    : bp.phase === 'ex'
+      ? '💬 正在朗讀簡單例句…'
+      : bp.phase === 'zh'
+        ? '🗣️ 正在朗讀中文意思…'
+        : isHiddenByBlind
+          ? '👂 第 1 遍盲聽中（第 2 遍自動揭曉）'
+          : '🔊 正在朗讀日語發音…';
+  const phaseCls = bp.paused ? '' : bp.phase === 'ex' ? 'ex' : bp.phase === 'zh' ? 'zh' : 'ja';
 
   const topTagHtml = isDialogue
     ? `<span class="fs-track-pill medical">${escapeHtml(bp.title || '情境對話')}</span>`
-    : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>`;
+    : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isSentence ? '例句聽・' : ''}${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>`;
+
+  const exampleBoxHtml =
+    isSentence && exampleJpText
+      ? `
+        <div class="fs-example-box ${!bp.paused && bp.phase === 'ex' ? 'speaking-ex' : ''}">
+          <div class="fs-example-label">💬 簡單例句</div>
+          <div class="fs-example-jp">${escapeHtml(exampleJpText)}</div>
+          ${item.exampleZh ? `<div class="fs-example-zh">${escapeHtml(item.exampleZh)}</div>` : ''}
+        </div>
+      `
+      : '';
 
   const stageBodyHtml = isHiddenByBlind
     ? `
@@ -466,7 +493,7 @@ function renderFullscreenPlayerModal() {
         ${isDialogue ? `<div class="fs-role-badge">${escapeHtml(item.roleIcon || '💬')} ${escapeHtml(item.role || '')}</div>` : ''}
         <div class="fs-blind-ear" aria-hidden="true">👂</div>
         <div class="fs-blind-title">專心盲聽第一遍…</div>
-        <div class="fs-blind-sub">第 2 遍或切換中文時自動顯示大字字幕<br/>（點擊此處可立即偷看本句）</div>
+        <div class="fs-blind-sub">第 2 遍或切換中文／例句時自動顯示大字字幕<br/>（點擊此處可立即偷看本句）</div>
       </div>
     `
     : `
@@ -475,8 +502,12 @@ function renderFullscreenPlayerModal() {
       ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
       ${isDialogue && showKanji && item.ja && item.ja !== item.kana ? `<div class="fs-kanji">${escapeHtml(item.ja)}</div>` : ''}
       <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
-      ${item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
+      ${exampleBoxHtml}
+      ${!isSentence && item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
     `;
+
+  const modeBtnLabel = isSentence ? getSentenceModeLabel(mode) : getBlindModeLabel(mode);
+  const modeBtnActive = isSentence ? mode === 'ja2_zh_ex' : mode !== 'ja2';
 
   elModalRoot.innerHTML = `
     <div class="fullscreen-player" role="region" aria-label="全螢幕大字聽力播放器">
@@ -496,8 +527,8 @@ function renderFullscreenPlayerModal() {
           <button type="button" class="fs-opt-chip ${bp.blindMask ? 'active' : ''}" data-modal-action="fs-toggle-mask">
             ${bp.blindMask ? '🙈 盲聽遮罩' : '👁 顯示字幕'}
           </button>
-          <button type="button" class="fs-opt-chip ${mode === 'ja_zh' ? 'active' : ''}" data-modal-action="fs-toggle-mode">
-            ${mode === 'ja_zh' ? '🌐 日文→中文' : '🔁 日文 2 遍'}
+          <button type="button" class="fs-opt-chip ${modeBtnActive ? 'active' : ''}" data-modal-action="fs-toggle-mode">
+            ${modeBtnLabel}
           </button>
           ${
             !isDialogue
@@ -555,10 +586,15 @@ function runBlindPlaybackFrom(startIndex) {
     renderFullscreenPlayerModal();
   }
 
+  const activeMode =
+    bp.kind === 'sentence'
+      ? appState.user.settings.sentencePlayMode || 'ja_zh_ex'
+      : appState.user.settings.blindMode || 'ja2';
+
   playVocabSequence(bp.playlist, {
     rate: appState.user.settings.speechRate,
     voiceURI: appState.user.settings.voiceURI,
-    mode: appState.user.settings.blindMode || 'ja2',
+    mode: activeMode,
     startIndex: bp.index,
     repeats: 2,
     intervalMs: bp.kind === 'dialogue' ? 1100 : 1450,
@@ -567,8 +603,15 @@ function runBlindPlaybackFrom(startIndex) {
       appState.blindPlayer.index = index;
       appState.blindPlayer.passNumber = 1;
       appState.blindPlayer.peeked = false;
-      appState.playingVocabId = appState.blindPlayer.kind === 'vocab' ? item.id : null;
-      const modeTag = appState.user.settings.blindMode === 'ja_zh' ? '日→中' : '日×2';
+      appState.playingVocabId = appState.blindPlayer.kind !== 'dialogue' ? item.id : null;
+      const modeTag =
+        appState.blindPlayer.kind === 'sentence'
+          ? '例句聽'
+          : activeMode === 'ja2_zh'
+            ? '日2→中'
+            : activeMode === 'ja_zh'
+              ? '日→中'
+              : '日×2';
       const label = appState.blindPlayer.kind === 'dialogue' ? `${item.role}：${item.kana}` : `${item.kana} — ${item.meaning}`;
       elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${label}`;
       updatePlayingHighlight();
@@ -635,6 +678,38 @@ function startBlindPlayback(items) {
 
   openFullscreenPlayerModal();
   runBlindPlaybackFrom(0);
+}
+
+function startSentencePlayback(items, startIndex = 0, { openFullscreen = true } = {}) {
+  if (!isSpeechSupported()) {
+    showToast('此瀏覽器不支援語音合成');
+    return;
+  }
+  if (!items || items.length === 0) {
+    showToast('目前清單沒有可播放的單字與例句');
+    return;
+  }
+  stopSpeech();
+
+  const shouldShuffle = openFullscreen && startIndex === 0 && appState.user.settings.blindShuffle;
+  const playlist = shouldShuffle ? shuffleItems(items) : [...items];
+  appState.blindPlayer = {
+    kind: 'sentence',
+    title: '日文→中文→簡單例句',
+    rawItems: [...items],
+    playlist,
+    index: startIndex,
+    phase: 'ja',
+    passNumber: 1,
+    blindMask: false,
+    peeked: false,
+    paused: false,
+  };
+
+  if (openFullscreen) {
+    openFullscreenPlayerModal();
+  }
+  runBlindPlaybackFrom(startIndex);
 }
 
 function startDialoguePlayback(dialogue) {
@@ -786,15 +861,48 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
   const formulaSub =
     showKanji && p.pattern !== p.kana ? `<div class="pattern-kanji-sub">${escapeHtml(p.kana)}</div>` : '';
 
+  const guideHtml = p.grammarGuide
+    ? `
+      <div class="grammar-guide-box">
+        <div class="grammar-guide-title">📖 完整文法解說</div>
+        <div>${escapeHtml(p.grammarGuide)}</div>
+      </div>
+    `
+    : '';
+
+  const variationsHtml =
+    Array.isArray(p.variations) && p.variations.length > 0
+      ? `
+        <div class="variation-box">
+          <div class="variation-head">🔄 文法變化對照表（點擊 🔊 聽發音）</div>
+          ${p.variations
+            .map(
+              (v) => `
+              <div class="variation-row">
+                <button type="button" class="icon-btn speak-btn" style="width:30px;height:30px;font-size:13px;" data-action="speak" data-text="${escapeHtml(v.kana)}" aria-label="播放變化例句">🔊</button>
+                <span class="variation-label">${escapeHtml(v.label)}</span>
+                <div class="variation-text">
+                  <div class="variation-jp">${escapeHtml(showKanji ? v.ja : v.kana)}</div>
+                  <div class="variation-zh">${escapeHtml(v.zh)}</div>
+                </div>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+      `
+      : '';
+
   const examplesHtml = p.examples
     .map((ex) => {
       const isMed = ex.track === 'medical';
       const jpLine = showKanji ? ex.ja : ex.kana;
+      const tagHtml = ex.tag ? `<span class="example-tag-pill">${escapeHtml(ex.tag)}</span>` : '';
       return `
         <div class="example-box ${isMed ? 'medical' : 'life'}">
           <button type="button" class="icon-btn speak-btn" data-action="speak" data-text="${escapeHtml(ex.kana)}" aria-label="播放例句">🔊</button>
           <div class="example-body">
-            <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療問診' : '生活情境'}</span>
+            <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療問診' : '生活情境'}</span>${tagHtml}
             <div class="example-jp">${escapeHtml(jpLine)}</div>
             <div class="example-zh">${escapeHtml(ex.zh)}</div>
           </div>
@@ -815,6 +923,8 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
       </div>
       <div class="pattern-meaning">${escapeHtml(p.meaning)}</div>
       <div class="pattern-tip">💡 ${escapeHtml(p.usageTip)}</div>
+      ${guideHtml}
+      ${variationsHtml}
       ${examplesHtml}
     </article>
   `;
@@ -1496,6 +1606,111 @@ function renderSettingsTab() {
   `;
 }
 
+async function renderSentencesTab() {
+  await loadAllAvailableDays();
+  const availableDays = getAvailableDayNumbers();
+  const selectedDayVal =
+    appState.vocabFilterDay === 'current' ? String(appState.user.currentDay) : String(appState.vocabFilterDay);
+  const filtered = getFilteredVocabList();
+  const showKanji = appState.user.settings.showKanji;
+  const showDayTag = appState.vocabFilterDay === 'all';
+  const sentenceMode = appState.user.settings.sentencePlayMode || 'ja_zh_ex';
+  const shuffle = Boolean(appState.user.settings.blindShuffle);
+
+  const dayOptionsHtml = [
+    `<option value="all" ${selectedDayVal === 'all' ? 'selected' : ''}>全部已開放（Day 1–${availableDays[availableDays.length - 1] || 1}）</option>`,
+    ...availableDays.map((d) => {
+      const meta = appState.syllabus.days.find((x) => x.day === d);
+      return `<option value="${d}" ${selectedDayVal === String(d) ? 'selected' : ''}>Day ${d}：${escapeHtml(meta?.title || '')}</option>`;
+    }),
+  ].join('');
+
+  const cardsHtml = filtered
+    .map((v, idx) => {
+      const isMed = v.track === 'medical';
+      const flagged = isWeakVocab(v.id);
+      const playing = appState.playingVocabId === v.id;
+      const kanjiHtml =
+        showKanji && v.kanji && v.kanji !== v.kana
+          ? `<span class="vocab-kanji">（${escapeHtml(v.kanji)}）</span>`
+          : '';
+      const exJp = showKanji ? v.exampleJa : v.exampleKana;
+
+      return `
+        <article class="sentence-card ${isMed ? 'medical' : 'life'} ${playing ? 'is-playing' : ''}" data-vocab-id="${escapeHtml(v.id)}">
+          <div class="sentence-card-top">
+            <button type="button" class="icon-btn speak-btn" data-action="play-sentence-from" data-idx="${idx}" aria-label="播放此組（日文、中文與簡單例句）">🔊</button>
+            <div class="vocab-text">
+              <div class="vocab-badges">
+                <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
+                ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+              </div>
+              <div class="vocab-top-line">
+                <span class="vocab-kana">${escapeHtml(v.kana)}</span>
+                ${kanjiHtml}
+              </div>
+              <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
+            </div>
+            <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+          </div>
+          <div class="sentence-ex-box">
+            <div class="sentence-ex-label">💬 簡單例句</div>
+            <div class="example-jp">${escapeHtml(exJp)}</div>
+            <div class="example-zh">${escapeHtml(v.exampleZh)}</div>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+
+  elMain.innerHTML = `
+    <div class="toolbar-card">
+      <div class="section-head" style="margin-bottom:8px;">
+        <h2 class="section-title">🎧 例句聽讀（日文 → 中文 → 簡單例句）</h2>
+      </div>
+      <div class="toolbar-row">
+        <select id="sentence-day-select" class="select-input" aria-label="切換例句聽讀天數">
+          ${dayOptionsHtml}
+        </select>
+      </div>
+      <div class="toolbar-row">
+        <div class="pill-group" role="group" aria-label="軌道篩選">
+          <button type="button" class="filter-pill ${appState.vocabFilterTrack === 'all' ? 'active' : ''}" data-action="sentence-track" data-track="all">全部</button>
+          <button type="button" class="filter-pill life ${appState.vocabFilterTrack === 'life' ? 'active' : ''}" data-action="sentence-track" data-track="life">生活</button>
+          <button type="button" class="filter-pill medical ${appState.vocabFilterTrack === 'medical' ? 'active' : ''}" data-action="sentence-track" data-track="medical">醫療</button>
+        </div>
+      </div>
+      <div class="toolbar-row">
+        <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 8px;font-size:12.5px;" data-action="sentence-toggle-mode">
+          ${getSentenceModeLabel(sentenceMode)}
+        </button>
+        <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 8px;font-size:12.5px;" data-action="sentence-toggle-shuffle">
+          ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
+        </button>
+      </div>
+      <div class="toolbar-row">
+        <button type="button" class="btn btn-primary btn-block" data-action="start-sentence-play">
+          🎧 全螢幕大字連播（共 ${filtered.length} 組：詞 → 中 → 簡單例句）
+        </button>
+      </div>
+    </div>
+
+    ${
+      filtered.length > 0
+        ? `<div class="vocab-list">${cardsHtml}</div>`
+        : `
+      <div class="empty-state">
+        <div class="empty-state-icon">🎧</div>
+        <h3 class="empty-state-title">沒有符合條件的單字例句</h3>
+        <p class="empty-state-desc">請切換天數或軌道篩選。</p>
+      </div>
+    `
+    }
+  `;
+
+  updatePlayingHighlight();
+}
+
 async function renderCurrentTab() {
   updateHeaderAndBadges();
   switch (appState.activeTab) {
@@ -1504,6 +1719,9 @@ async function renderCurrentTab() {
       break;
     case 'vocab':
       await renderVocabTab();
+      break;
+    case 'sentences':
+      await renderSentencesTab();
       break;
     case 'map':
       renderMapTab();
@@ -2334,8 +2552,28 @@ elModalRoot.addEventListener('click', async (e) => {
   }
 
   if (act === 'fs-toggle-mode' && appState.blindPlayer) {
-    appState.user.settings.blindMode =
-      appState.user.settings.blindMode === 'ja_zh' ? 'ja2' : 'ja_zh';
+    if (appState.blindPlayer.kind === 'sentence') {
+      appState.user.settings.sentencePlayMode =
+        appState.user.settings.sentencePlayMode === 'ja2_zh_ex' ? 'ja_zh_ex' : 'ja2_zh_ex';
+      persistUser();
+      const curIdx = appState.blindPlayer.index;
+      if (!appState.blindPlayer.paused) {
+        runBlindPlaybackFrom(curIdx);
+      } else {
+        renderFullscreenPlayerModal();
+      }
+      showToast(
+        appState.user.settings.sentencePlayMode === 'ja2_zh_ex'
+          ? '已切換：日文 2 遍 → 中文 1 遍 → 簡單例句'
+          : '已切換：日文 1 遍 → 中文 1 遍 → 簡單例句'
+      );
+      return;
+    }
+
+    const order = ['ja2', 'ja_zh', 'ja2_zh'];
+    const cur = appState.user.settings.blindMode || 'ja2';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    appState.user.settings.blindMode = next;
     persistUser();
     const curIdx = appState.blindPlayer.index;
     if (!appState.blindPlayer.paused) {
@@ -2343,11 +2581,12 @@ elModalRoot.addEventListener('click', async (e) => {
     } else {
       renderFullscreenPlayerModal();
     }
-    showToast(
-      appState.user.settings.blindMode === 'ja_zh'
-        ? '已切換：日文 1 遍 → 中文 1 遍'
-        : '已切換：日文 2 遍'
-    );
+    const toastMap = {
+      ja2: '已切換：日文 2 遍',
+      ja_zh: '已切換：日文 1 遍 → 中文 1 遍',
+      ja2_zh: '已切換：日文 2 遍 → 中文 1 遍',
+    };
+    showToast(toastMap[next]);
     return;
   }
 
@@ -2865,6 +3104,45 @@ elMain.addEventListener('click', async (e) => {
     return;
   }
 
+  if (action === 'sentence-track') {
+    appState.vocabFilterTrack = actionEl.dataset.track;
+    await renderSentencesTab();
+    return;
+  }
+
+  if (action === 'sentence-toggle-mode') {
+    appState.user.settings.sentencePlayMode =
+      appState.user.settings.sentencePlayMode === 'ja2_zh_ex' ? 'ja_zh_ex' : 'ja2_zh_ex';
+    persistUser();
+    await renderSentencesTab();
+    showToast(
+      appState.user.settings.sentencePlayMode === 'ja2_zh_ex'
+        ? '已切換：日文 2 遍 → 中文 1 遍 → 簡單例句'
+        : '已切換：日文 1 遍 → 中文 1 遍 → 簡單例句'
+    );
+    return;
+  }
+
+  if (action === 'sentence-toggle-shuffle') {
+    appState.user.settings.blindShuffle = !appState.user.settings.blindShuffle;
+    persistUser();
+    await renderSentencesTab();
+    return;
+  }
+
+  if (action === 'start-sentence-play') {
+    const items = getFilteredVocabList();
+    startSentencePlayback(items, 0, { openFullscreen: true });
+    return;
+  }
+
+  if (action === 'play-sentence-from') {
+    const items = getFilteredVocabList();
+    const idx = Number(actionEl.dataset.idx) || 0;
+    startSentencePlayback(items, idx, { openFullscreen: true });
+    return;
+  }
+
   if (action === 'reset-all') {
     const ok1 = window.confirm('確定要清除所有學習打卡紀錄、XP、裝備與弱點標記嗎？');
     if (!ok1) return;
@@ -2886,6 +3164,10 @@ elMain.addEventListener('change', async (e) => {
     const val = e.target.value;
     appState.vocabFilterDay = val === 'all' ? 'all' : Number(val);
     await renderVocabTab();
+  } else if (e.target.id === 'sentence-day-select') {
+    const val = e.target.value;
+    appState.vocabFilterDay = val === 'all' ? 'all' : Number(val);
+    await renderSentencesTab();
   } else if (e.target.id === 'settings-voice-select') {
     appState.user.settings.voiceURI = e.target.value;
     persistUser();

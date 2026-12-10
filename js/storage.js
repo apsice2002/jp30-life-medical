@@ -46,8 +46,9 @@ export function getDefaultState() {
       voiceURI: '',
       vocabViewMode: 'compact', // 'compact' | 'card'
       aiSpeedPreset: 'ultra_slow', // 'ultra_slow' | 'slow_clear' | 'natural'
-      blindMode: 'ja2', // 'ja2' (日文2遍) | 'ja_zh' (日文1遍→中文1遍)
+      blindMode: 'ja2', // 'ja2' | 'ja_zh' | 'ja2_zh'
       blindShuffle: false,
+      sentencePlayMode: 'ja_zh_ex', // 'ja_zh_ex' | 'ja2_zh_ex'
     },
     updatedAt: new Date().toISOString(),
   };
@@ -172,8 +173,9 @@ function sanitizeState(raw) {
       voiceURI: typeof rawSettings.voiceURI === 'string' ? rawSettings.voiceURI : '',
       vocabViewMode,
       aiSpeedPreset,
-      blindMode: rawSettings.blindMode === 'ja_zh' ? 'ja_zh' : 'ja2',
+      blindMode: ['ja2', 'ja_zh', 'ja2_zh'].includes(rawSettings.blindMode) ? rawSettings.blindMode : 'ja2',
       blindShuffle: Boolean(rawSettings.blindShuffle),
+      sentencePlayMode: rawSettings.sentencePlayMode === 'ja2_zh_ex' ? 'ja2_zh_ex' : 'ja_zh_ex',
     },
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   };

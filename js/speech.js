@@ -477,8 +477,13 @@ export async function speakChineseText(text, options = {}) {
 
 /**
  * 連續盲聽播放
- * - mode: 'ja2'（日文 2 遍）| 'ja_zh'（日文 1 遍 → 中文 1 遍）
- * - 支援 startIndex 與 onPhaseChange('ja' | 'zh')
+ * - mode:
+ *   - 'ja2'       ：日文 2 遍
+ *   - 'ja_zh'     ：日文 1 遍 → 中文 1 遍
+ *   - 'ja2_zh'    ：日文 2 遍 → 中文 1 遍
+ *   - 'ja_zh_ex'  ：日文 1 遍 → 中文 1 遍 → 簡單例句 1 遍
+ *   - 'ja2_zh_ex' ：日文 2 遍 → 中文 1 遍 → 簡單例句 1 遍
+ * - 支援 startIndex 與 onPhaseChange('ja' | 'zh' | 'ex', item, index, total, passNumber)
  */
 export async function playVocabSequence(items, options = {}) {
   const {
@@ -506,6 +511,21 @@ export async function playVocabSequence(items, options = {}) {
   isSequenceRunning = true;
   const safeStart = Math.max(0, Math.min(startIndex, items.length - 1));
 
+  const speakJaTimes = async (text, count, pitch, item, i) => {
+    for (let r = 0; r < count; r++) {
+      if (myToken !== sequenceToken) return false;
+      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, r + 1);
+      const res = await speakText(text, { rate, voiceURI, pitch });
+      if (myToken !== sequenceToken) return false;
+      if (!res.ok && res.reason === 'canceled') return 'canceled';
+      if (r < count - 1) {
+        const cont = await waitMs(repeatGapMs, myToken);
+        if (!cont) return false;
+      }
+    }
+    return true;
+  };
+
   for (let i = safeStart; i < items.length; i++) {
     if (myToken !== sequenceToken) break;
     const item = items[i];
@@ -515,22 +535,28 @@ export async function playVocabSequence(items, options = {}) {
 
     const itemPitch = item.pitch || 1.0;
     const itemZh = item.meaning || item.zh || '';
+    const itemExample = item.exampleKana || '';
 
-    if (mode === 'ja_zh') {
-      // 唸一遍日文，再唸一遍中文
-      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, 1);
-      const resJa = await speakText(item.kana, { rate, voiceURI, pitch: itemPitch });
-      if (myToken !== sequenceToken) break;
-      if (!resJa.ok && resJa.reason === 'canceled') {
-        isSequenceRunning = false;
-        if (typeof onStop === 'function') onStop();
-        return;
-      }
+    const needsTwoJa = mode === 'ja2' || mode === 'ja2_zh' || mode === 'ja2_zh_ex';
+    const needsZh = mode === 'ja_zh' || mode === 'ja2_zh' || mode === 'ja_zh_ex' || mode === 'ja2_zh_ex';
+    const needsEx = (mode === 'ja_zh_ex' || mode === 'ja2_zh_ex') && Boolean(itemExample);
 
-      const contMid = await waitMs(550, myToken);
+    // 1. 朗讀日文（1 遍或 2 遍）
+    const jaCount = needsTwoJa ? repeats : 1;
+    const jaRes = await speakJaTimes(item.kana, jaCount, itemPitch, item, i);
+    if (jaRes === 'canceled') {
+      isSequenceRunning = false;
+      if (typeof onStop === 'function') onStop();
+      return;
+    }
+    if (!jaRes || myToken !== sequenceToken) break;
+
+    // 2. 朗讀中文（音量已調降 50%）
+    if (needsZh && itemZh) {
+      const contMid = await waitMs(500, myToken);
       if (!contMid) break;
 
-      if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, 2);
+      if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, jaCount + 1);
       const resZh = await speakChineseText(itemZh, { rate });
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
@@ -538,23 +564,20 @@ export async function playVocabSequence(items, options = {}) {
         if (typeof onStop === 'function') onStop();
         return;
       }
-    } else {
-      // 經典模式：日文唸 2 遍
-      for (let r = 0; r < repeats; r++) {
-        if (myToken !== sequenceToken) break;
-        if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, r + 1);
-        const res = await speakText(item.kana, { rate, voiceURI, pitch: itemPitch });
-        if (myToken !== sequenceToken) break;
-        if (!res.ok && res.reason === 'canceled') {
-          isSequenceRunning = false;
-          if (typeof onStop === 'function') onStop();
-          return;
-        }
+    }
 
-        if (r < repeats - 1) {
-          const cont = await waitMs(repeatGapMs, myToken);
-          if (!cont) break;
-        }
+    // 3. 朗讀簡單日文例句
+    if (needsEx) {
+      const contEx = await waitMs(550, myToken);
+      if (!contEx) break;
+
+      if (typeof onPhaseChange === 'function') onPhaseChange('ex', item, i, items.length, jaCount + 2);
+      const resEx = await speakText(itemExample, { rate, voiceURI, pitch: 1.0 });
+      if (myToken !== sequenceToken) break;
+      if (!resEx.ok && resEx.reason === 'canceled') {
+        isSequenceRunning = false;
+        if (typeof onStop === 'function') onStop();
+        return;
       }
     }
 
