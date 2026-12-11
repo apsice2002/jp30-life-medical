@@ -622,8 +622,8 @@ function renderFullscreenPlayerModal() {
           <button type="button" class="fs-opt-chip ${showKanji ? 'active' : ''}" data-modal-action="fs-toggle-kanji">
             ${showKanji ? '顯示漢字' : '純假名'}
           </button>
-          <button type="button" class="fs-opt-chip ${rate === 0.75 ? 'active' : ''}" data-modal-action="fs-toggle-rate">
-            ${rate === 0.75 ? '🐢 0.75x' : '⏱ 1.0x'}
+          <button type="button" class="fs-opt-chip ${rate !== 1.0 ? 'active' : ''}" data-modal-action="fs-toggle-rate">
+            ${getSpeechRateMeta(rate).short}
           </button>
         </div>
       </div>
@@ -647,6 +647,38 @@ function renderFullscreenPlayerModal() {
       </div>
     </div>
   `;
+}
+
+function getNextSpeechRate(curRate) {
+  const r = Number(curRate) || 1.0;
+  if (r === 1.0) return 0.6;
+  if (r < 1.0) return 1.3;
+  return 1.0;
+}
+
+function getSpeechRateMeta(curRate) {
+  const r = Number(curRate) || 1.0;
+  if (r < 0.95) {
+    return { rate: 0.6, label: '0.6x 慢速', short: '🐢 0.6x 慢速', isSlow: true, isFast: false };
+  }
+  if (r > 1.1) {
+    return { rate: 1.3, label: '1.3x 快速', short: '🐇 1.3x 快速', isSlow: false, isFast: true };
+  }
+  return { rate: 1.0, label: '1.0x 正常', short: '⏱ 1.0x 正常', isSlow: false, isFast: false };
+}
+
+function cycleGlobalSpeechRate({ restartActivePlayback = true } = {}) {
+  const next = getNextSpeechRate(appState.user.settings.speechRate);
+  appState.user.settings.speechRate = next;
+  persistUser();
+  const meta = getSpeechRateMeta(next);
+  if (appState.activeTab === 'settings') renderSettingsTab();
+  if (restartActivePlayback && appState.blindPlayer && !appState.blindPlayer.paused) {
+    runBlindPlaybackFrom(appState.blindPlayer.index);
+  } else if (appState.activeModal === 'fullscreen-player') {
+    renderFullscreenPlayerModal();
+  }
+  showToast(`語速已切換為 ${meta.short}`);
 }
 
 function runBlindPlaybackFrom(startIndex) {
@@ -673,6 +705,7 @@ function runBlindPlaybackFrom(startIndex) {
 
   playVocabSequence(bp.playlist, {
     rate: appState.user.settings.speechRate,
+    getRate: () => appState.user.settings.speechRate,
     voiceURI: appState.user.settings.voiceURI,
     mode: activeMode,
     startIndex: bp.index,
@@ -844,10 +877,11 @@ function updateHeaderAndBadges() {
   elBtnToggleKanji.setAttribute('aria-pressed', String(showKanji));
   elLabelKanjiMode.textContent = showKanji ? '顯示漢字' : '純假名';
 
-  const isSlow = appState.user.settings.speechRate === 0.75;
-  elBtnToggleRate.classList.toggle('rate-slow', isSlow);
-  elBtnToggleRate.setAttribute('aria-pressed', String(isSlow));
-  elLabelSpeechRate.textContent = isSlow ? '0.75x 慢速' : '1.0x 正常';
+  const rateMeta = getSpeechRateMeta(appState.user.settings.speechRate);
+  elBtnToggleRate.classList.toggle('rate-slow', rateMeta.isSlow);
+  elBtnToggleRate.classList.toggle('active', rateMeta.isFast);
+  elBtnToggleRate.setAttribute('aria-pressed', String(rateMeta.rate !== 1.0));
+  elLabelSpeechRate.textContent = rateMeta.label;
 
   elHeaderProgressText.textContent = `${completedCount}/30`;
   elHeaderProgressFill.style.width = `${Math.round((completedCount / 30) * 100)}%`;
@@ -2697,10 +2731,10 @@ function renderSettingsTab() {
         <div class="setting-row">
           <div>
             <div class="setting-label">預設語速</div>
-            <div class="setting-hint">聽不清楚連音時可切 0.75x 慢速拆解</div>
+            <div class="setting-hint">聽不清楚連音可切 0.6x 慢速拆解，熟悉後可切 1.3x 快速挑戰</div>
           </div>
           <button type="button" class="btn btn-secondary" data-action="setting-toggle-rate">
-            ${rate === 0.75 ? '0.75x 慢速' : '1.0x 正常'}
+            ${getSpeechRateMeta(rate).short}
           </button>
         </div>
 
@@ -3569,7 +3603,7 @@ function submitQuizAnswer(optIndex) {
 
     if (current.vocab) {
       addWeakVocabAuto(current.vocab.id);
-      playCurrentQuizAudio(0.75);
+      playCurrentQuizAudio(0.6);
     } else if (current.grammar) {
       if (!appState.user.n5Progress.weakGrammarIds.includes(current.grammar.id)) {
         appState.user.n5Progress.weakGrammarIds.push(current.grammar.id);
@@ -3795,7 +3829,7 @@ function renderQuizModal() {
         </div>
         <div class="quiz-audio-btns">
           <button type="button" class="btn btn-primary" data-modal-action="quiz-replay" data-rate="1">🔊 重聽</button>
-          <button type="button" class="btn btn-secondary" data-modal-action="quiz-replay" data-rate="0.75">🐢 0.75x 慢速</button>
+          <button type="button" class="btn btn-secondary" data-modal-action="quiz-replay" data-rate="0.6">🐢 0.6x 慢速</button>
         </div>
       </div>
     `;
@@ -4248,10 +4282,7 @@ elBtnToggleKanji.addEventListener('click', () => {
 });
 
 elBtnToggleRate.addEventListener('click', () => {
-  appState.user.settings.speechRate = appState.user.settings.speechRate === 1.0 ? 0.75 : 1.0;
-  persistUser();
-  if (appState.activeTab === 'settings') renderSettingsTab();
-  showToast(`語速已切換為 ${appState.user.settings.speechRate === 0.75 ? '0.75x 慢速' : '1.0x 正常'}`);
+  cycleGlobalSpeechRate({ restartActivePlayback: true });
 });
 
 elBtnExpandBanner.addEventListener('click', () => {
@@ -4386,13 +4417,7 @@ elModalRoot.addEventListener('click', async (e) => {
   }
 
   if (act === 'fs-toggle-rate' && appState.blindPlayer) {
-    appState.user.settings.speechRate = appState.user.settings.speechRate === 1.0 ? 0.75 : 1.0;
-    persistUser();
-    if (!appState.blindPlayer.paused) {
-      runBlindPlaybackFrom(appState.blindPlayer.index);
-    } else {
-      renderFullscreenPlayerModal();
-    }
+    cycleGlobalSpeechRate({ restartActivePlayback: true });
     return;
   }
 
@@ -5206,9 +5231,7 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'setting-toggle-rate') {
-    appState.user.settings.speechRate = appState.user.settings.speechRate === 1.0 ? 0.75 : 1.0;
-    persistUser();
-    renderSettingsTab();
+    cycleGlobalSpeechRate({ restartActivePlayback: true });
     return;
   }
 

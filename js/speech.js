@@ -199,6 +199,34 @@ function prepareTextForSpeech(rawText) {
   return text.replace(/(ですか|ますか|ませんか|ましたか|でしたか|でしょうか|されますか|されましたか)。$/u, '$1？');
 }
 
+function isWebKitEngine() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isAppleMobile = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|Edg|Android/i.test(ua);
+  return isAppleMobile || isSafari;
+}
+
+/**
+ * 針對 iOS Safari / Android Chrome / 桌面 TTS 的非線性語速曲線校正
+ * 讓 0.6x（慢速拆解）、1.0x（正常）、1.3x（快速）在任何手機上都聽得出明顯差異
+ */
+function resolveEffectiveRate(logicalRate, lang = 'ja') {
+  const r = Number(logicalRate) || 1.0;
+  const webkit = isWebKitEngine();
+  if (lang === 'zh') {
+    if (r <= 0.7) return webkit ? 0.68 : 0.72;
+    if (r < 0.95) return webkit ? 0.78 : 0.82;
+    if (r >= 1.2) return webkit ? 1.3 : 1.28;
+    return 1.0;
+  }
+  // ja-JP：WebKit (AVSpeechUtterance) 在 0.75~1.0 區間壓縮嚴重，慢速需壓至 0.52 才會有明顯慢讀體感
+  if (r <= 0.7) return webkit ? 0.52 : 0.6;
+  if (r < 0.95) return webkit ? 0.65 : 0.72;
+  if (r >= 1.2) return webkit ? 1.38 : 1.32;
+  return 1.0;
+}
+
 function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
@@ -209,7 +237,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(prepareTextForSpeech(text));
     utterance.lang = voice && voice.lang ? voice.lang : 'ja-JP';
-    utterance.rate = rate || 1.0;
+    utterance.rate = resolveEffectiveRate(rate, 'ja');
     utterance.pitch = pitch || 1.0;
     utterance.volume = 1.0;
     if (voice) {
@@ -406,7 +434,7 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1500) {
     const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(prepareChineseForSpeech(text));
     utterance.lang = voice && voice.lang ? voice.lang : 'zh-TW';
-    utterance.rate = Math.min(1.05, Math.max(0.85, rate || 1.0));
+    utterance.rate = resolveEffectiveRate(rate, 'zh');
     utterance.pitch = 1.0;
     utterance.volume = 0.5;
     if (voice) utterance.voice = voice;
@@ -483,11 +511,12 @@ export async function speakChineseText(text, options = {}) {
  *   - 'ja2_zh'    ：日文 2 遍 → 中文 1 遍
  *   - 'ja_zh_ex'  ：日文 1 遍 → 中文 1 遍 → 簡單例句 1 遍
  *   - 'ja2_zh_ex' ：日文 2 遍 → 中文 1 遍 → 簡單例句 1 遍
- * - 支援 startIndex 與 onPhaseChange('ja' | 'zh' | 'ex', item, index, total, passNumber)
+ * - 支援 startIndex、動態 getRate() 與 onPhaseChange('ja' | 'zh' | 'ex', item, index, total, passNumber)
  */
 export async function playVocabSequence(items, options = {}) {
   const {
     rate = 1.0,
+    getRate = null,
     voiceURI = '',
     mode = 'ja2',
     startIndex = 0,
@@ -499,6 +528,13 @@ export async function playVocabSequence(items, options = {}) {
     onComplete,
     onStop,
   } = options;
+
+  const readRate = () => (typeof getRate === 'function' ? Number(getRate()) || 1.0 : Number(rate) || 1.0);
+  const scaleGap = (baseMs) => {
+    const r = readRate();
+    const mult = r <= 0.7 ? 1.25 : r >= 1.2 ? 0.78 : 1.0;
+    return Math.round(baseMs * mult);
+  };
 
   stopSpeech();
 
@@ -515,11 +551,11 @@ export async function playVocabSequence(items, options = {}) {
     for (let r = 0; r < count; r++) {
       if (myToken !== sequenceToken) return false;
       if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, r + 1);
-      const res = await speakText(text, { rate, voiceURI, pitch });
+      const res = await speakText(text, { rate: readRate(), voiceURI, pitch });
       if (myToken !== sequenceToken) return false;
       if (!res.ok && res.reason === 'canceled') return 'canceled';
       if (r < count - 1) {
-        const cont = await waitMs(repeatGapMs, myToken);
+        const cont = await waitMs(scaleGap(repeatGapMs), myToken);
         if (!cont) return false;
       }
     }
@@ -553,11 +589,11 @@ export async function playVocabSequence(items, options = {}) {
 
     // 2. 朗讀中文（音量已調降 50%）
     if (needsZh && itemZh) {
-      const contMid = await waitMs(500, myToken);
+      const contMid = await waitMs(scaleGap(500), myToken);
       if (!contMid) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, jaCount + 1);
-      const resZh = await speakChineseText(itemZh, { rate });
+      const resZh = await speakChineseText(itemZh, { rate: readRate() });
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
         isSequenceRunning = false;
@@ -568,11 +604,11 @@ export async function playVocabSequence(items, options = {}) {
 
     // 3. 朗讀簡單日文例句
     if (needsEx) {
-      const contEx = await waitMs(550, myToken);
+      const contEx = await waitMs(scaleGap(550), myToken);
       if (!contEx) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('ex', item, i, items.length, jaCount + 2);
-      const resEx = await speakText(itemExample, { rate, voiceURI, pitch: 1.0 });
+      const resEx = await speakText(itemExample, { rate: readRate(), voiceURI, pitch: 1.0 });
       if (myToken !== sequenceToken) break;
       if (!resEx.ok && resEx.reason === 'canceled') {
         isSequenceRunning = false;
@@ -584,7 +620,7 @@ export async function playVocabSequence(items, options = {}) {
     if (myToken !== sequenceToken) break;
 
     if (i < items.length - 1) {
-      const cont = await waitMs(intervalMs, myToken);
+      const cont = await waitMs(scaleGap(intervalMs), myToken);
       if (!cont) break;
     }
   }

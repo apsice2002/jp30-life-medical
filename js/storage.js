@@ -289,7 +289,12 @@ function sanitizeState(raw) {
     : [];
 
   const rawSettings = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
-  const speechRate = rawSettings.speechRate === 0.75 ? 0.75 : 1.0;
+  const speechRate =
+    rawSettings.speechRate === 0.6 || rawSettings.speechRate === 0.75
+      ? 0.6
+      : rawSettings.speechRate === 1.3
+        ? 1.3
+        : 1.0;
   const vocabViewMode = rawSettings.vocabViewMode === 'card' ? 'card' : 'compact';
   const validPresets = ['ultra_slow', 'slow_clear', 'natural'];
   const aiSpeedPreset = validPresets.includes(rawSettings.aiSpeedPreset)
