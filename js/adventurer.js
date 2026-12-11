@@ -14,17 +14,17 @@ export const APPEARANCE_OPTIONS = {
     {
       id: 'female',
       label: '👧 女生造型',
-      preset: { hairStyle: 'bob_cute', hairColor: 'chestnut', eyeStyle: 'round', glasses: true, blush: true },
+      preset: { hairStyle: 'bob_cute', hairColor: 'chestnut', eyeStyle: 'round', mouthStyle: 'smile', glasses: true, blush: true },
     },
     {
       id: 'male',
       label: '👦 男生造型',
-      preset: { hairStyle: 'short_fluffy', hairColor: 'chestnut', eyeStyle: 'round', glasses: true, blush: true },
+      preset: { hairStyle: 'short_fluffy', hairColor: 'midnight', eyeStyle: 'gentle', mouthStyle: 'grin', glasses: false, blush: false },
     },
     {
       id: 'neutral',
       label: '✨ 自由混搭',
-      preset: { hairStyle: 'curly_soft', hairColor: 'honey', eyeStyle: 'sparkle', glasses: false, blush: true },
+      preset: { hairStyle: 'curly_soft', hairColor: 'honey', eyeStyle: 'sparkle', mouthStyle: 'cat', glasses: false, blush: true },
     },
   ],
   hairStyles: [
@@ -54,6 +54,12 @@ export const APPEARANCE_OPTIONS = {
     { id: 'smile', label: '彎彎笑咪咪' },
     { id: 'sparkle', label: '星光閃亮眼' },
     { id: 'gentle', label: '溫柔療癒眼' },
+  ],
+  mouthStyles: [
+    { id: 'smile', label: '溫柔微笑' },
+    { id: 'grin', label: '開心大笑' },
+    { id: 'cat', label: '可愛貓咪嘴' },
+    { id: 'o', label: '呆萌小圓嘴' },
   ],
 };
 
@@ -652,8 +658,9 @@ function renderFrontHair(hairStyle, gradId, lightColor, darkColor) {
       `;
     case 'parted_neat':
       return `
-        <path d="M41 67 C40 36 57 26 80 26 C104 26 120 37 119 67 C113 50 96 44 74 55 C62 47 48 52 41 67 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
-        <path d="M56 37 Q78 30 101 37" fill="none" stroke="${lightColor}" stroke-width="3.6" stroke-linecap="round" opacity="0.5"/>
+        <path d="M40 68 C39 36 56 26 80 26 C104 26 121 36 120 68 C115 54 106 48 93 48 C83 48 73 53 62 60 C55 48 46 53 40 68 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M92 31 Q95 41 90 49" fill="none" stroke="${darkColor}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M55 37 Q75 30 92 34" fill="none" stroke="${lightColor}" stroke-width="3.6" stroke-linecap="round" opacity="0.55"/>
       `;
     case 'curly_soft':
       return `
@@ -667,7 +674,8 @@ function renderFrontHair(hairStyle, gradId, lightColor, darkColor) {
     default:
       return `
         <path d="M40 68 C39 36 57 25 80 25 C103 25 121 36 120 68 C114 54 105 50 97 57 C92 46 82 46 77 57 C70 46 59 48 54 57 C47 51 43 56 40 68 Z" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
-        <path d="M74 26 Q81 18 89 25" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.2"/>
+        <path d="M72 26 Q80 14 90 25" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.3"/>
+        <path d="M84 25 Q93 17 97 27" fill="url(#${gradId})" stroke="${darkColor}" stroke-width="1.2"/>
         <path d="M57 37 Q80 30 102 37" fill="none" stroke="${lightColor}" stroke-width="3.8" stroke-linecap="round" opacity="0.55"/>
       `;
   }
@@ -675,53 +683,69 @@ function renderFrontHair(hairStyle, gradId, lightColor, darkColor) {
 
 function renderEyesAndFace(app, mood) {
   const isFemale = app.gender === 'female';
+  const isMale = app.gender === 'male';
   const blushSvg = app.blush !== false
     ? `
-      <ellipse cx="55" cy="83" rx="7.5" ry="4.4" fill="#FB7185" opacity="${mood === 'shy' ? '0.68' : '0.42'}"/>
-      <ellipse cx="105" cy="83" rx="7.5" ry="4.4" fill="#FB7185" opacity="${mood === 'shy' ? '0.68' : '0.42'}"/>
+      <ellipse cx="54" cy="83" rx="8" ry="4.6" fill="#FB7185" opacity="${mood === 'shy' ? '0.72' : '0.45'}"/>
+      <ellipse cx="106" cy="83" rx="8" ry="4.6" fill="#FB7185" opacity="${mood === 'shy' ? '0.72' : '0.45'}"/>
     `
     : '';
 
+  // 性別基礎眉眼細節（讓女／男／自由混搭切換時立即可見差異）
+  const browSvg = isMale
+    ? `
+      <path d="M55 64 Q62 61.5 69 64" fill="none" stroke="#4A352A" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M91 64 Q98 61.5 105 64" fill="none" stroke="#4A352A" stroke-width="2.5" stroke-linecap="round"/>
+    `
+    : app.gender === 'neutral'
+      ? `
+        <path d="M56 64.5 Q62 63 68 64.5" fill="none" stroke="#6B4F3F" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M92 64.5 Q98 63 104 64.5" fill="none" stroke="#6B4F3F" stroke-width="1.8" stroke-linecap="round"/>
+      `
+      : '';
+
   let eyesCore = '';
+  // 僅在連點害羞彩蛋 (mood === 'shy') 時暫時覆寫眼型；一般與開心互動皆忠實呈現使用者所選眼型
   if (mood === 'shy') {
     eyesCore = `
       <path d="M57 71 L66 75 L57 79" fill="none" stroke="#2D231E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M103 71 L94 75 L103 79" fill="none" stroke="#2D231E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     `;
-  } else if (mood === 'happy' || app.eyeStyle === 'smile') {
+  } else if (app.eyeStyle === 'smile') {
     eyesCore = `
-      <path d="M56 76 Q62 67 69 76" fill="none" stroke="#2D231E" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M91 76 Q98 67 104 76" fill="none" stroke="#2D231E" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M55 76 Q62 66 69 76" fill="none" stroke="#2D231E" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M91 76 Q98 66 105 76" fill="none" stroke="#2D231E" stroke-width="3.4" stroke-linecap="round"/>
+      ${isFemale ? '<path d="M54 74 L51 71 M106 74 L109 71" stroke="#2D231E" stroke-width="2" stroke-linecap="round"/>' : ''}
     `;
   } else if (app.eyeStyle === 'sparkle') {
     eyesCore = `
-      <ellipse cx="62" cy="74" rx="5.6" ry="6.6" fill="#2A211D"/>
-      <circle cx="60.2" cy="71.6" r="2.2" fill="#FFFFFF"/>
-      <circle cx="64.2" cy="76.5" r="1.2" fill="#FFFFFF"/>
-      <ellipse cx="98" cy="74" rx="5.6" ry="6.6" fill="#2A211D"/>
-      <circle cx="96.2" cy="71.6" r="2.2" fill="#FFFFFF"/>
-      <circle cx="100.2" cy="76.5" r="1.2" fill="#FFFFFF"/>
-      ${isFemale ? '<path d="M55 69 L52 67 M105 69 L108 67" stroke="#2A211D" stroke-width="2" stroke-linecap="round"/>' : ''}
+      <ellipse cx="62" cy="74" rx="6.2" ry="7.2" fill="#2A211D"/>
+      <path d="M60 69 L61 72 L64 73 L61 74 L60 77 L59 74 L56 73 L59 72 Z" fill="#FEF08A"/>
+      <circle cx="64.8" cy="77.2" r="1.4" fill="#FFFFFF"/>
+      <ellipse cx="98" cy="74" rx="6.2" ry="7.2" fill="#2A211D"/>
+      <path d="M96 69 L97 72 L100 73 L97 74 L96 77 L95 74 L92 73 L95 72 Z" fill="#FEF08A"/>
+      <circle cx="100.8" cy="77.2" r="1.4" fill="#FFFFFF"/>
+      ${isFemale ? '<path d="M54 69 L51 66 M106 69 L109 66" stroke="#2A211D" stroke-width="2.2" stroke-linecap="round"/>' : ''}
     `;
   } else if (app.eyeStyle === 'gentle') {
     eyesCore = `
-      <ellipse cx="62" cy="75" rx="4.6" ry="5.0" fill="#2A211D"/>
-      <circle cx="60.8" cy="73.2" r="1.7" fill="#FFFFFF"/>
-      <path d="M56 70 Q62 68 68 72" fill="none" stroke="#4A352A" stroke-width="2.2" stroke-linecap="round"/>
-      <ellipse cx="98" cy="75" rx="4.6" ry="5.0" fill="#2A211D"/>
-      <circle cx="96.8" cy="73.2" r="1.7" fill="#FFFFFF"/>
-      <path d="M104 70 Q98 68 92 72" fill="none" stroke="#4A352A" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M55 72 Q62 68 69 73" fill="none" stroke="#3B2921" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="62" cy="75.8" rx="4.5" ry="4.0" fill="#2A211D"/>
+      <circle cx="60.6" cy="74.4" r="1.5" fill="#FFFFFF"/>
+      <path d="M105 72 Q98 68 91 73" fill="none" stroke="#3B2921" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="98" cy="75.8" rx="4.5" ry="4.0" fill="#2A211D"/>
+      <circle cx="96.6" cy="74.4" r="1.5" fill="#FFFFFF"/>
     `;
   } else {
     // 經典動森圓亮豆豆眼
     eyesCore = `
-      <ellipse cx="62" cy="74" rx="4.8" ry="5.8" fill="#261E1A"/>
-      <circle cx="60.5" cy="71.8" r="1.9" fill="#FFFFFF"/>
-      <circle cx="63.5" cy="76.4" r="0.9" fill="#FFFFFF" opacity="0.85"/>
-      <ellipse cx="98" cy="74" rx="4.8" ry="5.8" fill="#261E1A"/>
-      <circle cx="96.5" cy="71.8" r="1.9" fill="#FFFFFF"/>
-      <circle cx="99.5" cy="76.4" r="0.9" fill="#FFFFFF" opacity="0.85"/>
-      ${isFemale ? '<path d="M56 70 L53 68 M104 70 L107 68" stroke="#261E1A" stroke-width="2" stroke-linecap="round"/>' : ''}
+      <ellipse cx="62" cy="74" rx="4.9" ry="5.9" fill="#261E1A"/>
+      <circle cx="60.4" cy="71.6" r="2.0" fill="#FFFFFF"/>
+      <circle cx="63.6" cy="76.4" r="1.0" fill="#FFFFFF" opacity="0.85"/>
+      <ellipse cx="98" cy="74" rx="4.9" ry="5.9" fill="#261E1A"/>
+      <circle cx="96.4" cy="71.6" r="2.0" fill="#FFFFFF"/>
+      <circle cx="99.6" cy="76.4" r="1.0" fill="#FFFFFF" opacity="0.85"/>
+      ${isFemale ? '<path d="M56 70 L52.5 67.5 M104 70 L107.5 67.5" stroke="#261E1A" stroke-width="2.1" stroke-linecap="round"/>' : ''}
     `;
   }
 
@@ -737,14 +761,21 @@ function renderEyesAndFace(app, mood) {
     `
     : '';
 
-  const mouthSvg =
-    mood === 'shy'
-      ? '<path d="M75 91 Q80 88 85 91" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round"/>'
-      : mood === 'happy'
-        ? '<path d="M73 88 Q80 96 87 88 Z" fill="#E06D62" stroke="#6E4435" stroke-width="1.8" stroke-linejoin="round"/>'
-        : '<path d="M74 89 Q80 94 86 89" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round"/>';
+  const mStyle = app.mouthStyle || 'smile';
+  let mouthSvg = '';
+  if (mood === 'shy') {
+    mouthSvg = '<path d="M75 91 Q80 87.5 85 91" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round"/>';
+  } else if (mStyle === 'grin' || (mood === 'happy' && mStyle === 'smile')) {
+    mouthSvg = '<path d="M72.5 87.5 Q80 96.5 87.5 87.5 Z" fill="#E06D62" stroke="#6E4435" stroke-width="1.8" stroke-linejoin="round"/>';
+  } else if (mStyle === 'cat') {
+    mouthSvg = '<path d="M72 89.5 Q76 93.5 80 89 Q84 93.5 88 89.5" fill="none" stroke="#6E4435" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  } else if (mStyle === 'o') {
+    mouthSvg = '<ellipse cx="80" cy="90.5" rx="3.8" ry="4.4" fill="#E06D62" stroke="#6E4435" stroke-width="1.8"/>';
+  } else {
+    mouthSvg = '<path d="M74 89 Q80 94 86 89" fill="none" stroke="#6E4435" stroke-width="2.5" stroke-linecap="round"/>';
+  }
 
-  return `${blushSvg}${eyesCore}${glassesSvg}${mouthSvg}`;
+  return `${blushSvg}${browSvg}${eyesCore}${glassesSvg}${mouthSvg}`;
 }
 
 function renderLegsAndBottom(outfitId, gender) {
@@ -1062,7 +1093,13 @@ export function renderBuddySpriteSVG(buddyId, className = 'ac-buddy-svg') {
 export function renderVillagerSVG(
   appearance = {},
   equipped = {},
-  { mood = 'normal', showBackdrop = false, includeBuddy = false, className = 'ac-villager-svg' } = {}
+  {
+    mood = 'normal',
+    showBackdrop = false,
+    includeBuddy = false,
+    hideHeadgear = false,
+    className = 'ac-villager-svg',
+  } = {}
 ) {
   const uid = `acv_${++svgSeq}`;
   const app = {
@@ -1071,13 +1108,14 @@ export function renderVillagerSVG(
     hairColor: appearance.hairColor || 'chestnut',
     skinTone: appearance.skinTone || 'warm',
     eyeStyle: appearance.eyeStyle || 'round',
+    mouthStyle: appearance.mouthStyle || 'smile',
     glasses: appearance.glasses !== undefined ? Boolean(appearance.glasses) : true,
     blush: appearance.blush !== undefined ? Boolean(appearance.blush) : true,
   };
 
   const hair = getHairPalette(app.hairColor);
   const skin = getSkinPalette(app.skinTone);
-  const headId = equipped.head || 'head_none';
+  const headId = hideHeadgear ? 'head_none' : equipped.head || 'head_none';
   const outfitId = equipped.outfit || 'outfit_basic';
   const handId = equipped.hand || 'hand_none';
   const buddyId = equipped.buddy || 'buddy_none';

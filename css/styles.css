@@ -3592,7 +3592,7 @@ a {
   margin-top: 2px;
 }
 
-/* 全景模式虛擬十字鍵與調查鈕 */
+/* 連續 360° 圓形類比搖桿與互動鈕（取代離散十字鍵） */
 .ac-dpad-overlay {
   position: absolute;
   left: 10px;
@@ -3605,33 +3605,85 @@ a {
   pointer-events: none;
 }
 
-.ac-dpad {
-  display: grid;
-  grid-template-columns: repeat(3, 34px);
-  grid-template-rows: repeat(3, 32px);
-  gap: 3px;
-  pointer-events: auto;
-}
-
-.ac-dpad-btn {
-  border: 1.5px solid rgba(124, 77, 43, 0.45);
-  background: rgba(255, 253, 247, 0.88);
-  color: #4A3525;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 900;
+.ac-joystick-base {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 253, 247, 0.52), rgba(235, 222, 198, 0.72));
+  border: 2.5px solid rgba(124, 77, 43, 0.42);
+  box-shadow:
+    inset 0 2px 8px rgba(74, 53, 37, 0.16),
+    0 4px 12px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  user-select: none;
+  pointer-events: auto;
   touch-action: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+  user-select: none;
+  cursor: grab;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.ac-dpad-btn:active {
-  background: #FDE68A;
-  transform: scale(0.94);
+.ac-joystick-base.compact {
+  width: 72px;
+  height: 72px;
+  opacity: 0.88;
+}
+
+.ac-joystick-base.is-active {
+  opacity: 1;
+  cursor: grabbing;
+  border-color: rgba(72, 168, 96, 0.85);
+  box-shadow:
+    inset 0 2px 8px rgba(47, 123, 67, 0.18),
+    0 0 0 4px rgba(72, 168, 96, 0.2),
+    0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.ac-joystick-base::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(124, 77, 43, 0.28);
+  pointer-events: none;
+}
+
+.ac-joystick-knob {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #FFF7E0 52%, #E5C99B 100%);
+  border: 2px solid #7C4D2B;
+  box-shadow:
+    0 3px 6px rgba(74, 53, 37, 0.28),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  will-change: transform;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ac-joystick-knob::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(72, 168, 96, 0.72);
+}
+
+.ac-joystick-base.compact .ac-joystick-knob {
+  width: 30px;
+  height: 30px;
+}
+
+.ac-joystick-base.is-active .ac-joystick-knob {
+  background: radial-gradient(circle at 35% 30%, #FFFFFF 0%, #DCFCE7 55%, #86EFAC 100%);
+  border-color: #2F7B43;
 }
 
 .ac-interact-fab {
@@ -4377,20 +4429,19 @@ a {
 }
 
 .ac-fs-stage .ac-dpad-overlay {
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
 }
 
-.ac-fs-stage .ac-dpad {
-  grid-template-columns: repeat(3, 40px);
-  grid-template-rows: repeat(3, 38px);
-  gap: 4px;
+.ac-fs-stage .ac-joystick-base {
+  width: 98px;
+  height: 98px;
 }
 
-.ac-fs-stage .ac-dpad-btn {
-  font-size: 16px;
-  border-radius: 12px;
+.ac-fs-stage .ac-joystick-knob {
+  width: 42px;
+  height: 42px;
 }
 
 .ac-fs-stage .ac-stage-bubble {

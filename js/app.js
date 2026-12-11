@@ -99,9 +99,11 @@ const appState = {
 
   // 動森沙盒與角色互動狀態（非持久化）
   advMood: 'normal',
+  advMoodTimer: null,
   advBubble: null, // { tag, kana, zh }
   advTapTimestamps: [],
   advBounceTimer: null,
+  creatorHideHead: false,
   bagActiveSlot: 'head',
   shopFilter: 'all', // 'all' | 'clinic' | 'town'
   townExpanded: false,
@@ -111,7 +113,8 @@ const appState = {
   selectedFurnUid: null,
   draggingFurn: null, // { uid, rect }
   walkTarget: null, // { x, y, portalZone, onArriveFurn }
-  heldDirs: new Set(), // 'up' | 'down' | 'left' | 'right'
+  heldDirs: new Set(), // 鍵盤方向鍵備援
+  joystickVec: { x: 0, y: 0 }, // 360° 圓形類比搖桿即時向量 (-1..1)
   buddyPos: { x: 44, y: 76, dir: 1 },
   walkRafId: null,
   lastWalkTs: 0,
@@ -1147,6 +1150,28 @@ function triggerVillagerGreeting() {
   }
 
   appState.advMood = line.mood || 'happy';
+  const stage = getActiveTownStageEl();
+  const innerEl = stage?.querySelector('.ac-actor-inner');
+  if (innerEl) {
+    innerEl.innerHTML = renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, {
+      mood: appState.advMood,
+    });
+  }
+  if (appState.advMoodTimer) {
+    clearTimeout(appState.advMoodTimer);
+  }
+  appState.advMoodTimer = setTimeout(() => {
+    appState.advMood = 'normal';
+    appState.advMoodTimer = null;
+    const activeStage = getActiveTownStageEl();
+    const curInner = activeStage?.querySelector('.ac-actor-inner');
+    if (curInner) {
+      curInner.innerHTML = renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, {
+        mood: 'normal',
+      });
+    }
+  }, 2600);
+
   playBubblePop();
   showStageBubble({
     tag: `${appState.user.appearance?.name || '旅人'} 的悄悄話`,
@@ -1207,6 +1232,7 @@ function switchTownZone(nextZone) {
 function stopTownWalkLoop() {
   appState.walkTarget = null;
   appState.heldDirs.clear();
+  appState.joystickVec = { x: 0, y: 0 };
   if (appState.walkRafId) {
     cancelAnimationFrame(appState.walkRafId);
     appState.walkRafId = null;
@@ -1233,12 +1259,24 @@ function ensureTownWalkLoop() {
 
     const zone = getCurrentZone();
     const pos = appState.user.town.playerPos[zone];
-    const speedPctPerSec = 36;
+    const speedPctPerSec = 38;
     let vx = 0;
     let vy = 0;
     let moving = false;
 
-    if (appState.heldDirs.size > 0) {
+    const jx = appState.joystickVec?.x || 0;
+    const jy = appState.joystickVec?.y || 0;
+    const jMag = Math.hypot(jx, jy);
+
+    if (jMag > 0.08) {
+      appState.walkTarget = null;
+      const clampedMag = Math.min(1, jMag);
+      const nx = jx / jMag;
+      const ny = jy / jMag;
+      vx = nx * clampedMag * speedPctPerSec * dt;
+      vy = ny * clampedMag * speedPctPerSec * 0.84 * dt;
+      moving = true;
+    } else if (appState.heldDirs.size > 0) {
       appState.walkTarget = null;
       if (appState.heldDirs.has('left')) vx -= 1;
       if (appState.heldDirs.has('right')) vx += 1;
@@ -1323,28 +1361,67 @@ function initTownStageInteractions(stageEl = null) {
   }
   syncActorDomNodes(false);
 
-  // 十字方向鍵長按連續走動
-  stage.querySelectorAll('.ac-dpad-btn[data-dir]').forEach((btn) => {
-    const dir = btn.dataset.dir;
-    const release = () => {
-      appState.heldDirs.delete(dir);
+  // 連續 360° 圓形類比虛擬搖桿（支援全螢幕 90° 旋轉橫幅與無段速度控制）
+  const joyBase = stage.querySelector('.ac-joystick-base');
+  const joyKnob = joyBase?.querySelector('.ac-joystick-knob');
+  if (joyBase && joyKnob) {
+    let activePointerId = null;
+
+    const updateStick = (clientX, clientY) => {
+      const rect = joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const isRotated = Boolean(stage.closest('.ac-fs-viewport.is-rotated'));
+      let dx = isRotated ? clientY - cy : clientX - cx;
+      let dy = isRotated ? -(clientX - cx) : clientY - cy;
+      const maxR = Math.max(20, (joyBase.offsetWidth || 82) * 0.34);
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      appState.joystickVec = { x: dx / maxR, y: dy / maxR };
     };
-    btn.addEventListener('pointerdown', (ev) => {
+
+    const releaseStick = (ev) => {
+      if (activePointerId !== null && ev && ev.pointerId !== undefined && ev.pointerId !== activePointerId) {
+        return;
+      }
+      activePointerId = null;
+      joyBase.classList.remove('is-active');
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      appState.joystickVec = { x: 0, y: 0 };
+    };
+
+    joyBase.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      btn.setPointerCapture?.(ev.pointerId);
-      appState.heldDirs.add(dir);
+      activePointerId = ev.pointerId;
+      joyBase.setPointerCapture?.(ev.pointerId);
+      joyBase.classList.add('is-active');
+      updateStick(ev.clientX, ev.clientY);
       ensureTownWalkLoop();
     });
-    btn.addEventListener('pointerup', release);
-    btn.addEventListener('pointercancel', release);
-  });
+
+    joyBase.addEventListener('pointermove', (ev) => {
+      if (activePointerId !== ev.pointerId) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      updateStick(ev.clientX, ev.clientY);
+      ensureTownWalkLoop();
+    });
+
+    joyBase.addEventListener('pointerup', releaseStick);
+    joyBase.addEventListener('pointercancel', releaseStick);
+    joyBase.addEventListener('lostpointercapture', releaseStick);
+  }
 
   // 舞台點擊走動 ＆ 佈置模式傢俱自由拖曳擺放（支援 90° 橫幅旋轉與安全邊界夾緊）
   stage.addEventListener('pointerdown', (ev) => {
     if (
       ev.target.closest('.ac-hud-pill') ||
-      ev.target.closest('.ac-dpad-btn') ||
+      ev.target.closest('.ac-joystick-base') ||
       ev.target.closest('.ac-interact-fab') ||
       ev.target.closest('.ac-stage-bubble') ||
       ev.target.closest('.ac-fs-edit-bar')
@@ -1613,16 +1690,8 @@ function renderTownFullscreen() {
           !appState.townEditMode
             ? `
           <div class="ac-dpad-overlay">
-            <div class="ac-dpad" aria-label="全螢幕角色走動方向鍵">
-              <span></span>
-              <button type="button" class="ac-dpad-btn" data-dir="up" aria-label="往上走">▲</button>
-              <span></span>
-              <button type="button" class="ac-dpad-btn" data-dir="left" aria-label="往左走">◀</button>
-              <span></span>
-              <button type="button" class="ac-dpad-btn" data-dir="right" aria-label="往右走">▶</button>
-              <span></span>
-              <button type="button" class="ac-dpad-btn" data-dir="down" aria-label="往下走">▼</button>
-              <span></span>
+            <div class="ac-joystick-base" role="application" aria-label="全螢幕 360 度圓形類比搖桿（拖曳自由走動）">
+              <div class="ac-joystick-knob"></div>
             </div>
             <button type="button" class="ac-interact-fab" data-action="town-inspect-near">💬 調查旁邊日語</button>
           </div>
@@ -1834,19 +1903,11 @@ function renderAdventurerCardHtml() {
           </div>
 
           ${
-            appState.townExpanded && !appState.townEditMode
+            !appState.townEditMode
               ? `
             <div class="ac-dpad-overlay">
-              <div class="ac-dpad" aria-label="角色走動方向鍵">
-                <span></span>
-                <button type="button" class="ac-dpad-btn" data-dir="up" aria-label="往上走">▲</button>
-                <span></span>
-                <button type="button" class="ac-dpad-btn" data-dir="left" aria-label="往左走">◀</button>
-                <span></span>
-                <button type="button" class="ac-dpad-btn" data-dir="right" aria-label="往右走">▶</button>
-                <span></span>
-                <button type="button" class="ac-dpad-btn" data-dir="down" aria-label="往下走">▼</button>
-                <span></span>
+              <div class="ac-joystick-base compact" role="application" aria-label="360 度圓形類比搖桿（拖曳自由走動）">
+                <div class="ac-joystick-knob"></div>
               </div>
               <button type="button" class="ac-interact-fab" data-action="town-inspect-near">💬 調查旁邊日語</button>
             </div>
@@ -1861,7 +1922,7 @@ function renderAdventurerCardHtml() {
           ${
             appState.townEditMode
               ? '👆 直接用手指／滑鼠「拖曳傢俱」或點地板即可調整擺放位置！'
-              : '👆 點擊地板任意處可走動、點傢俱聽日語單字（支援鍵盤 WASD／方向鍵）'
+              : '🕹️ 拖曳左下「圓形搖桿」360° 連續走動，或點擊地板／傢俱聽日語單字'
           }
         </div>
 
@@ -2836,6 +2897,7 @@ function clearQuizTimer() {
 }
 
 function closeModal() {
+  const prevModal = appState.activeModal;
   clearQuizTimer();
   appState.activeModal = null;
   appState.quiz = null;
@@ -2845,6 +2907,8 @@ function closeModal() {
   elModalRoot.innerHTML = '';
   if (appState.townFullscreen) {
     renderTownFullscreen();
+  } else if (prevModal === 'creator' || prevModal === 'bag' || prevModal === 'shop') {
+    refreshActiveTownView();
   }
 }
 
@@ -2910,6 +2974,19 @@ function renderCreatorModal() {
     )
     .join('');
 
+  const curMouth = ap.mouthStyle || 'smile';
+  const mouthHtml = APPEARANCE_OPTIONS.mouthStyles
+    .map(
+      (m) => `
+      <button type="button" class="creator-pill ${curMouth === m.id ? 'active' : ''}" data-modal-action="creator-set" data-field="mouthStyle" data-val="${m.id}">
+        ${escapeHtml(m.label)}
+      </button>
+    `
+    )
+    .join('');
+
+  const hasHeadgear = appState.user.rpg.equipped.head && appState.user.rpg.equipped.head !== 'head_none';
+
   elModalRoot.innerHTML = `
     <div class="modal-sheet">
       <div class="modal-header">
@@ -2919,9 +2996,13 @@ function renderCreatorModal() {
       <div class="modal-body">
         <div class="creator-preview-stage">
           <div class="creator-avatar-box">
-            ${renderVillagerSVG(ap, appState.user.rpg.equipped, { mood: 'happy', includeBuddy: true })}
+            ${renderVillagerSVG(ap, appState.user.rpg.equipped, {
+              mood: 'normal',
+              includeBuddy: true,
+              hideHeadgear: appState.creatorHideHead,
+            })}
           </div>
-          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:6px;">
             <label for="creator-name-input" style="font-size:12px;font-weight:800;color:#4A3525;">島民暱稱：</label>
             <input
               id="creator-name-input"
@@ -2929,13 +3010,18 @@ function renderCreatorModal() {
               maxlength="12"
               value="${escapeHtml(ap.name || '旅人')}"
               class="search-input"
-              style="width:140px;padding:5px 9px;font-size:13px;"
+              style="width:136px;padding:5px 9px;font-size:13px;"
             />
+            ${
+              hasHeadgear
+                ? `<button type="button" class="creator-pill ${appState.creatorHideHead ? 'active' : ''}" data-modal-action="creator-toggle-head">${appState.creatorHideHead ? '👒 顯示頭飾' : '💇 暫隱頭飾看髮型'}</button>`
+                : ''
+            }
           </div>
         </div>
 
         <div class="creator-group">
-          <span class="creator-label">1. 性別與基礎風格（一鍵套用，仍可自由混搭髮型）</span>
+          <span class="creator-label">1. 性別與基礎風格（一鍵套用，仍可自由混搭）</span>
           <div class="creator-pills">${genderHtml}</div>
         </div>
 
@@ -2955,9 +3041,14 @@ function renderCreatorModal() {
         </div>
 
         <div class="creator-group">
-          <span class="creator-label">5. 眼睛神態與配件</span>
+          <span class="creator-label">5. 眼睛神態</span>
+          <div class="creator-pills">${eyeHtml}</div>
+        </div>
+
+        <div class="creator-group">
+          <span class="creator-label">6. 嘴巴表情與配件</span>
           <div class="creator-pills">
-            ${eyeHtml}
+            ${mouthHtml}
             <button type="button" class="creator-pill ${ap.glasses ? 'active' : ''}" data-modal-action="creator-toggle" data-field="glasses">
               👓 圓框眼鏡
             </button>
@@ -3218,7 +3309,7 @@ function renderBagModal() {
       <div class="modal-body">
         <div class="bag-preview-box">
           <div class="bag-preview-avatar" style="width:86px;height:96px;">
-            ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'happy', showBackdrop: true, includeBuddy: true })}
+            ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'normal', showBackdrop: true, includeBuddy: true })}
           </div>
           <div>
             <div class="adv-lv-badge" style="display:inline-block;margin-bottom:4px;">Lv.${lv.level}｜${escapeHtml(title)}</div>
@@ -3772,7 +3863,7 @@ function renderQuizModal() {
           </div>
           <div class="battle-fighters-row">
             <div class="battle-hero-box" id="battle-hero-box">
-              ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'happy', includeBuddy: true })}
+              ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: 'normal', includeBuddy: true })}
             </div>
             <div class="battle-monster-box" id="battle-monster-box">
               ${renderMonsterSVG(m.id)}
@@ -4395,6 +4486,13 @@ elModalRoot.addEventListener('click', async (e) => {
       persistUser();
       renderCreatorModal();
     }
+    return;
+  }
+
+  if (act === 'creator-toggle-head') {
+    appState.creatorHideHead = !appState.creatorHideHead;
+    playBubblePop();
+    renderCreatorModal();
     return;
   }
 

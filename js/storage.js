@@ -37,6 +37,7 @@ export function getDefaultState() {
       hairColor: 'chestnut',
       skinTone: 'warm',
       eyeStyle: 'round',
+      mouthStyle: 'smile',
       glasses: true,
       blush: true,
     },
@@ -167,6 +168,7 @@ function sanitizeAppearance(rawApp, defApp) {
   const validColors = ['chestnut', 'honey', 'midnight', 'sakura', 'matcha', 'ash'];
   const validSkins = ['fair', 'warm', 'tan', 'bronze'];
   const validEyes = ['round', 'smile', 'sparkle', 'gentle'];
+  const validMouths = ['smile', 'grin', 'cat', 'o'];
 
   return {
     gender: validGenders.includes(rawApp.gender) ? rawApp.gender : defApp.gender,
@@ -178,6 +180,7 @@ function sanitizeAppearance(rawApp, defApp) {
     hairColor: validColors.includes(rawApp.hairColor) ? rawApp.hairColor : defApp.hairColor,
     skinTone: validSkins.includes(rawApp.skinTone) ? rawApp.skinTone : defApp.skinTone,
     eyeStyle: validEyes.includes(rawApp.eyeStyle) ? rawApp.eyeStyle : defApp.eyeStyle,
+    mouthStyle: validMouths.includes(rawApp.mouthStyle) ? rawApp.mouthStyle : defApp.mouthStyle,
     glasses: rawApp.glasses !== undefined ? Boolean(rawApp.glasses) : defApp.glasses,
     blush: rawApp.blush !== undefined ? Boolean(rawApp.blush) : defApp.blush,
   };
