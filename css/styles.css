@@ -3116,6 +3116,9 @@ a {
    ========================================================================== */
 
 .ac-hero-shell {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
   background: linear-gradient(180deg, #FFFDF8 0%, #F4F9F4 100%);
   border: 2px solid #C8DFC8;
   border-radius: 22px;
@@ -3227,9 +3230,12 @@ a {
   white-space: nowrap;
 }
 
-/* 動森 3D 互動走動舞台 */
+/* 動森 3D 互動走動舞台（鎖定獨立 stacking context 與裁切，嚴禁溢位蓋到頁首／頁尾） */
 .ac-stage-frame {
   position: relative;
+  z-index: 1;
+  isolation: isolate;
+  contain: layout paint;
   width: 100%;
   height: 248px;
   border-radius: 18px;
@@ -4276,4 +4282,140 @@ a {
   background: #FFE4E6;
   border-color: #E11D48;
   color: #881337;
+}
+
+/* ==========================================================================
+   🖥️ 全螢幕橫幅模式（Fullscreen Landscape Clinic & Town Sandbox）
+   ========================================================================== */
+
+.toast {
+  z-index: 120;
+}
+
+.ac-furn-node.selected::after {
+  bottom: auto;
+  top: -8px;
+}
+
+.ac-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #1B2820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.ac-fullscreen-overlay.hidden {
+  display: none;
+}
+
+.ac-fs-viewport {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #E8C396;
+  overflow: hidden;
+}
+
+/* 手機直拿時一鍵旋轉 90° 變身掌機寬螢幕橫幅 */
+.ac-fs-viewport.is-rotated {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 100dvh;
+  height: 100vw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+.ac-fs-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  isolation: isolate;
+  contain: layout paint;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.ac-fs-stage .ac-actor-node {
+  width: 92px;
+  height: 106px;
+}
+
+.ac-fs-stage .ac-buddy-node {
+  width: 56px;
+  height: 58px;
+}
+
+.ac-fs-stage .ac-stage-hud-top {
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  flex-wrap: wrap;
+}
+
+.ac-fs-stage .ac-hud-pill {
+  font-size: 12px;
+  padding: 5px 11px;
+}
+
+.ac-fs-stage .ac-hud-pill.exit-btn {
+  background: rgba(220, 38, 38, 0.92);
+  border-color: #991B1B;
+  color: #FFFFFF;
+}
+
+.ac-fs-stage .ac-dpad-overlay {
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+}
+
+.ac-fs-stage .ac-dpad {
+  grid-template-columns: repeat(3, 40px);
+  grid-template-rows: repeat(3, 38px);
+  gap: 4px;
+}
+
+.ac-fs-stage .ac-dpad-btn {
+  font-size: 16px;
+  border-radius: 12px;
+}
+
+.ac-fs-stage .ac-stage-bubble {
+  bottom: 14px;
+  max-width: 440px;
+}
+
+/* 全螢幕模式底部的浮動傢俱佈置列 */
+.ac-fs-edit-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 970;
+  background: rgba(255, 253, 247, 0.95);
+  backdrop-filter: blur(6px);
+  border: 2px solid #22C55E;
+  border-radius: 16px;
+  padding: 8px 11px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+}
+
+.ac-fs-edit-bar .ac-edit-dock {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
 }

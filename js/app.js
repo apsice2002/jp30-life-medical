@@ -105,6 +105,8 @@ const appState = {
   bagActiveSlot: 'head',
   shopFilter: 'all', // 'all' | 'clinic' | 'town'
   townExpanded: false,
+  townFullscreen: false,
+  townFsRotate: true, // 手機直拿時自動旋轉 90° 變身橫幅掌機模式
   townEditMode: false,
   selectedFurnUid: null,
   draggingFurn: null, // { uid, rect }
@@ -147,6 +149,7 @@ const elBtnStopBanner = document.getElementById('btn-stop-banner');
 const elMain = document.getElementById('main-content');
 const elBottomNav = document.getElementById('bottom-nav');
 const elNavWeakBadge = document.getElementById('nav-weak-badge');
+const elTownFsRoot = document.getElementById('town-fullscreen-root');
 const elModalRoot = document.getElementById('modal-root');
 const elPrintSheetRoot = document.getElementById('print-sheet-root');
 const elToast = document.getElementById('toast');
@@ -1027,14 +1030,52 @@ function getUnplacedOwnedFurniture() {
     .filter(Boolean);
 }
 
+function getActiveTownStageEl() {
+  if (appState.townFullscreen) {
+    return document.getElementById('ac-fs-stage');
+  }
+  return document.getElementById('ac-stage-frame');
+}
+
+/**
+ * 將螢幕點擊／拖曳座標換算成舞台內的百分比座標（自動支援手機 90° 橫幅旋轉）
+ */
+function getStagePercentCoords(clientX, clientY, stageEl) {
+  const rect = stageEl.getBoundingClientRect();
+  const isRotated = Boolean(stageEl.closest('.ac-fs-viewport.is-rotated'));
+  if (isRotated) {
+    const xPct = ((clientY - rect.top) / Math.max(1, rect.height)) * 100;
+    const yPct = ((rect.right - clientX) / Math.max(1, rect.width)) * 100;
+    return { xPct, yPct, visualW: rect.height, visualH: rect.width };
+  }
+  const xPct = ((clientX - rect.left) / Math.max(1, rect.width)) * 100;
+  const yPct = ((clientY - rect.top) / Math.max(1, rect.height)) * 100;
+  return { xPct, yPct, visualW: rect.width, visualH: rect.height };
+}
+
+/**
+ * 依傢俱寬高動態夾緊於安全邊界內，防止任何物件超出舞台或遮擋頂部 HUD
+ */
+function clampFurniturePos(xPct, yPct, itemMeta, visualW, visualH) {
+  const halfWPct = itemMeta ? ((itemMeta.w * 0.5) / Math.max(240, visualW)) * 100 : 8;
+  const minX = Math.max(10, Math.min(26, halfWPct + 2));
+  const maxX = 100 - minX;
+  const topHPct = itemMeta ? ((itemMeta.h * 0.85) / Math.max(200, visualH)) * 100 : 18;
+  const minY = Math.max(46, Math.min(58, topHPct + 14));
+  const maxY = 89;
+  return {
+    x: +Math.max(minX, Math.min(maxX, xPct)).toFixed(1),
+    y: +Math.max(minY, Math.min(maxY, yPct)).toFixed(1),
+  };
+}
+
 function showStageBubble({ tag = '', kana = '', zh = '' }) {
   appState.advBubble = { tag, kana, zh };
-  const stage = document.getElementById('ac-stage-frame');
+  const stage = getActiveTownStageEl();
   if (!stage) return;
-  let bubbleEl = document.getElementById('ac-stage-bubble');
+  let bubbleEl = stage.querySelector('.ac-stage-bubble');
   if (!bubbleEl) {
     bubbleEl = document.createElement('div');
-    bubbleEl.id = 'ac-stage-bubble';
     bubbleEl.className = 'ac-stage-bubble';
     bubbleEl.dataset.action = 'dismiss-stage-bubble';
     stage.appendChild(bubbleEl);
@@ -1084,8 +1125,9 @@ function inspectNearestFurniture() {
       best = p;
     }
   }
+  const stage = getActiveTownStageEl();
   if (best && bestDist <= 28) {
-    const el = document.querySelector(`.ac-furn-node[data-uid="${best.uid}"]`);
+    const el = stage?.querySelector(`.ac-furn-node[data-uid="${best.uid}"]`);
     inspectFurnitureItem(best.itemId, el);
   } else {
     triggerVillagerGreeting();
@@ -1117,7 +1159,10 @@ function triggerVillagerGreeting() {
 function syncActorDomNodes(isWalking = false) {
   const zone = getCurrentZone();
   const pos = appState.user.town.playerPos[zone];
-  const playerEl = document.getElementById('ac-player-node');
+  const stage = getActiveTownStageEl();
+  if (!stage) return;
+
+  const playerEl = stage.querySelector('.ac-actor-node');
   if (playerEl) {
     playerEl.style.left = `${pos.x}%`;
     playerEl.style.top = `${pos.y}%`;
@@ -1126,7 +1171,7 @@ function syncActorDomNodes(isWalking = false) {
     playerEl.classList.toggle('is-walking', isWalking);
   }
 
-  const buddyEl = document.getElementById('ac-buddy-node');
+  const buddyEl = stage.querySelector('.ac-buddy-node');
   if (buddyEl) {
     const bp = appState.buddyPos;
     buddyEl.style.left = `${bp.x}%`;
@@ -1134,6 +1179,14 @@ function syncActorDomNodes(isWalking = false) {
     buddyEl.style.zIndex = String(Math.max(1, Math.round(bp.y * 10) - 1));
     buddyEl.classList.toggle('face-left', bp.dir === -1);
     buddyEl.classList.toggle('is-walking', isWalking);
+  }
+}
+
+function refreshActiveTownView() {
+  if (appState.townFullscreen) {
+    renderTownFullscreen();
+  } else if (appState.activeTab === 'today') {
+    renderTodayTab();
   }
 }
 
@@ -1148,7 +1201,7 @@ function switchTownZone(nextZone) {
   appState.buddyPos = { x: Math.max(10, p.x - 9 * p.dir), y: Math.min(88, p.y + 2), dir: p.dir };
   playFurniturePlace();
   persistUser();
-  renderTodayTab();
+  refreshActiveTownView();
 }
 
 function stopTownWalkLoop() {
@@ -1166,7 +1219,10 @@ function ensureTownWalkLoop() {
   appState.lastWalkTs = performance.now();
 
   const step = (now) => {
-    if (appState.activeTab !== 'today' || appState.user.settings.stageCollapsed || appState.townEditMode) {
+    const canWalk =
+      (appState.townFullscreen || (appState.activeTab === 'today' && !appState.user.settings.stageCollapsed)) &&
+      !appState.townEditMode;
+    if (!canWalk) {
       appState.walkRafId = null;
       syncActorDomNodes(false);
       return;
@@ -1177,7 +1233,7 @@ function ensureTownWalkLoop() {
 
     const zone = getCurrentZone();
     const pos = appState.user.town.playerPos[zone];
-    const speedPctPerSec = 36; // 流暢動森散步速度
+    const speedPctPerSec = 36;
     let vx = 0;
     let vy = 0;
     let moving = false;
@@ -1224,12 +1280,11 @@ function ensureTownWalkLoop() {
       if (Math.abs(vx) > 0.04) {
         pos.dir = vx < 0 ? -1 : 1;
       }
-      pos.x = Math.max(9, Math.min(91, +(pos.x + vx).toFixed(2)));
-      pos.y = Math.max(45, Math.min(88, +(pos.y + vy).toFixed(2)));
+      pos.x = Math.max(10, Math.min(90, +(pos.x + vx).toFixed(2)));
+      pos.y = Math.max(46, Math.min(88, +(pos.y + vy).toFixed(2)));
 
-      // 小夥伴平滑跟隨在主角後方
-      const desiredBx = Math.max(8, Math.min(92, pos.x - pos.dir * 9.5));
-      const desiredBy = Math.max(45, Math.min(89, pos.y + 1.8));
+      const desiredBx = Math.max(9, Math.min(91, pos.x - pos.dir * 9.5));
+      const desiredBy = Math.max(46, Math.min(89, pos.y + 1.8));
       const bdx = desiredBx - appState.buddyPos.x;
       const bdy = desiredBy - appState.buddyPos.y;
       appState.buddyPos.x += bdx * Math.min(1, dt * 7.5);
@@ -1253,15 +1308,15 @@ function ensureTownWalkLoop() {
   appState.walkRafId = requestAnimationFrame(step);
 }
 
-function initTownStageInteractions() {
-  const stage = document.getElementById('ac-stage-frame');
+function initTownStageInteractions(stageEl = null) {
+  const stage = stageEl || getActiveTownStageEl();
   if (!stage) return;
 
   const zone = getCurrentZone();
   const p = appState.user.town.playerPos[zone];
   if (!appState.buddyPos || Math.hypot(appState.buddyPos.x - p.x, appState.buddyPos.y - p.y) > 35) {
     appState.buddyPos = {
-      x: Math.max(9, Math.min(91, p.x - p.dir * 9.5)),
+      x: Math.max(10, Math.min(90, p.x - p.dir * 9.5)),
       y: Math.min(88, p.y + 1.8),
       dir: p.dir,
     };
@@ -1285,13 +1340,14 @@ function initTownStageInteractions() {
     btn.addEventListener('pointercancel', release);
   });
 
-  // 舞台點擊走動 ＆ 佈置模式傢俱自由拖曳擺放
+  // 舞台點擊走動 ＆ 佈置模式傢俱自由拖曳擺放（支援 90° 橫幅旋轉與安全邊界夾緊）
   stage.addEventListener('pointerdown', (ev) => {
     if (
       ev.target.closest('.ac-hud-pill') ||
       ev.target.closest('.ac-dpad-btn') ||
       ev.target.closest('.ac-interact-fab') ||
-      ev.target.closest('.ac-stage-bubble')
+      ev.target.closest('.ac-stage-bubble') ||
+      ev.target.closest('.ac-fs-edit-bar')
     ) {
       return;
     }
@@ -1304,7 +1360,6 @@ function initTownStageInteractions() {
       if (appState.townEditMode) {
         switchTownZone(toZone);
       } else {
-        // 讓角色走到門口再自動切換場景！
         const doorPos = toZone === 'town' ? { x: 86, y: 47 } : { x: 18, y: 47 };
         appState.walkTarget = { ...doorPos, portalZone: toZone };
         ensureTownWalkLoop();
@@ -1312,9 +1367,7 @@ function initTownStageInteractions() {
       return;
     }
 
-    const rect = stage.getBoundingClientRect();
-    const xPct = ((ev.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((ev.clientY - rect.top) / rect.height) * 100;
+    const coords = getStagePercentCoords(ev.clientX, ev.clientY, stage);
 
     // 🛠️ 佈置模式：拖曳或點擊地板擺放傢俱
     if (appState.townEditMode) {
@@ -1331,12 +1384,13 @@ function initTownStageInteractions() {
         furnEl.setPointerCapture?.(ev.pointerId);
         const targetEntry = placements.find((item) => item.uid === uid);
         if (!targetEntry) return;
+        const itemMeta = getFurnitureById(targetEntry.itemId);
 
         const onMove = (mev) => {
-          const mx = Math.max(10, Math.min(90, ((mev.clientX - rect.left) / rect.width) * 100));
-          const my = Math.max(44, Math.min(88, ((mev.clientY - rect.top) / rect.height) * 100));
-          targetEntry.x = +mx.toFixed(1);
-          targetEntry.y = +my.toFixed(1);
+          const mc = getStagePercentCoords(mev.clientX, mev.clientY, stage);
+          const safe = clampFurniturePos(mc.xPct, mc.yPct, itemMeta, mc.visualW, mc.visualH);
+          targetEntry.x = safe.x;
+          targetEntry.y = safe.y;
           furnEl.style.left = `${targetEntry.x}%`;
           furnEl.style.top = `${targetEntry.y}%`;
           furnEl.style.zIndex = String(Math.round(targetEntry.y * 10));
@@ -1354,13 +1408,14 @@ function initTownStageInteractions() {
         return;
       }
 
-      // 若已選取傢俱，直接點擊地板也能瞬移擺放
-      if (appState.selectedFurnUid && yPct >= 40) {
+      if (appState.selectedFurnUid && coords.yPct >= 40) {
         const entry = placements.find((item) => item.uid === appState.selectedFurnUid);
         const node = stage.querySelector(`.ac-furn-node[data-uid="${appState.selectedFurnUid}"]`);
         if (entry && node) {
-          entry.x = +Math.max(10, Math.min(90, xPct)).toFixed(1);
-          entry.y = +Math.max(44, Math.min(88, yPct)).toFixed(1);
+          const itemMeta = getFurnitureById(entry.itemId);
+          const safe = clampFurniturePos(coords.xPct, coords.yPct, itemMeta, coords.visualW, coords.visualH);
+          entry.x = safe.x;
+          entry.y = safe.y;
           node.style.left = `${entry.x}%`;
           node.style.top = `${entry.y}%`;
           node.style.zIndex = String(Math.round(entry.y * 10));
@@ -1372,7 +1427,7 @@ function initTownStageInteractions() {
     }
 
     // 一般走動互動模式
-    if (ev.target.closest('#ac-player-node')) {
+    if (ev.target.closest('.ac-actor-node')) {
       ev.preventDefault();
       ev.stopPropagation();
       triggerVillagerGreeting();
@@ -1397,8 +1452,8 @@ function initTownStageInteractions() {
     }
 
     // 點擊地板任意處走過去
-    const clampedX = Math.max(9, Math.min(91, xPct));
-    const clampedY = Math.max(45, Math.min(88, yPct));
+    const clampedX = Math.max(10, Math.min(90, coords.xPct));
+    const clampedY = Math.max(46, Math.min(88, coords.yPct));
     const ripple = document.createElement('span');
     ripple.className = 'ac-walk-ripple';
     ripple.style.left = `${clampedX}%`;
@@ -1418,10 +1473,173 @@ function posSideOffset(targetX) {
 }
 
 function refreshEditDockToolbar() {
-  const dockEl = document.getElementById('ac-edit-dock-container');
+  const dockEl = appState.townFullscreen
+    ? document.getElementById('ac-fs-edit-dock-container')
+    : document.getElementById('ac-edit-dock-container');
   if (dockEl) {
     dockEl.innerHTML = renderTownEditDockHtml();
   }
+}
+
+/* ---------- 🖥️ 全螢幕橫幅模式（Fullscreen Landscape Clinic & Town） ---------- */
+
+function openTownFullscreen() {
+  stopTownWalkLoop();
+  appState.townFullscreen = true;
+  // 若螢幕本身已是橫向（電腦或橫拿手機），不需額外旋轉；直拿手機時預設啟用 90° 橫幅模式
+  appState.townFsRotate = window.innerHeight > window.innerWidth;
+  document.body.style.overflow = 'hidden';
+  elTownFsRoot.classList.remove('hidden');
+  renderTownFullscreen();
+  playBubblePop();
+}
+
+function closeTownFullscreen() {
+  stopTownWalkLoop();
+  appState.townFullscreen = false;
+  appState.advBubble = null;
+  document.body.style.overflow = '';
+  elTownFsRoot.classList.add('hidden');
+  elTownFsRoot.innerHTML = '';
+  if (appState.activeTab === 'today') {
+    renderTodayTab();
+  }
+}
+
+function renderTownFullscreen() {
+  if (!appState.townFullscreen || !elTownFsRoot) return;
+  const zone = getCurrentZone();
+  const pos = appState.user.town.playerPos[zone];
+  const placements = getZonePlacements(zone);
+  const buddyId = appState.user.rpg.equipped.buddy;
+  const coins = appState.user.coins || 0;
+  const isPortraitDevice = window.innerHeight > window.innerWidth;
+  const shouldRotate = isPortraitDevice && appState.townFsRotate;
+
+  const furnNodesHtml = placements
+    .map((p) => {
+      const meta = getFurnitureById(p.itemId);
+      if (!meta) return '';
+      const isSel = appState.townEditMode && appState.selectedFurnUid === p.uid;
+      const scaledW = Math.round(meta.w * 1.18);
+      const scaledH = Math.round(meta.h * 1.18);
+      return `
+        <div
+          class="ac-furn-node ${p.flip ? 'flipped' : ''} ${isSel ? 'selected' : ''}"
+          data-uid="${escapeHtml(p.uid)}"
+          data-item-id="${escapeHtml(p.itemId)}"
+          style="left:${p.x}%;top:${p.y}%;width:${scaledW}px;height:${scaledH}px;z-index:${Math.round(p.y * 10)};"
+        >
+          ${renderFurnitureSVG(p.itemId)}
+        </div>
+      `;
+    })
+    .join('');
+
+  const bubble = appState.advBubble;
+  const bubbleHtml = bubble
+    ? `
+      <div class="ac-stage-bubble" data-action="dismiss-stage-bubble">
+        ${bubble.tag ? `<span class="ac-bubble-tag">${escapeHtml(bubble.tag)}</span>` : ''}
+        <div class="ac-bubble-jp">🔊 ${escapeHtml(bubble.kana)}</div>
+        <div class="ac-bubble-zh">${escapeHtml(bubble.zh)}</div>
+      </div>
+    `
+    : '';
+
+  elTownFsRoot.innerHTML = `
+    <div class="ac-fs-viewport ${shouldRotate ? 'is-rotated' : ''}">
+      <div id="ac-fs-stage" class="ac-fs-stage ${appState.townEditMode ? 'edit-mode' : ''}">
+        ${renderZoneBackdropSVG(zone)}
+        ${appState.townEditMode ? '<div class="ac-floor-grid"></div>' : ''}
+        ${
+          zone === 'town'
+            ? '<span class="ac-petal" style="left:12%;"></span><span class="ac-petal p2"></span><span class="ac-petal p3"></span><span class="ac-petal p4"></span>'
+            : ''
+        }
+
+        <div class="ac-stage-hud-top">
+          <div class="ac-hud-group">
+            <button type="button" class="ac-hud-pill ${zone === 'clinic' ? 'active' : ''}" data-action="switch-zone" data-zone="clinic">🏥 小診所</button>
+            <button type="button" class="ac-hud-pill ${zone === 'town' ? 'active' : ''}" data-action="switch-zone" data-zone="town">🌸 小鎮街區</button>
+            <span class="ac-coin-pill" style="background:rgba(254,243,199,0.95);">💰 ${coins} 円</span>
+          </div>
+          <div class="ac-hud-group">
+            <button type="button" class="ac-hud-pill ${appState.townEditMode ? 'edit-active' : ''}" data-action="toggle-town-edit">
+              ${appState.townEditMode ? '✓ 完成佈置' : '🛠️ 佈置傢俱'}
+            </button>
+            <button type="button" class="ac-hud-pill" data-action="open-shop">🏪 商店</button>
+            <button type="button" class="ac-hud-pill" data-action="open-creator">🪞 捏臉</button>
+            ${
+              isPortraitDevice
+                ? `<button type="button" class="ac-hud-pill" data-action="toggle-fs-rotate">${shouldRotate ? '📱 直向' : '🔄 橫幅'}</button>`
+                : ''
+            }
+            <button type="button" class="ac-hud-pill exit-btn" data-action="close-town-fs">✕ 退出</button>
+          </div>
+        </div>
+
+        ${
+          zone === 'clinic'
+            ? '<button type="button" class="ac-portal-tag to-town" data-portal="town">🌸 出門去街區 ➔</button>'
+            : '<button type="button" class="ac-portal-tag to-clinic" data-portal="clinic">🏥 走進小診所</button>'
+        }
+
+        ${furnNodesHtml}
+
+        ${
+          buddyId && buddyId !== 'buddy_none'
+            ? `
+          <div
+            class="ac-buddy-node ${appState.buddyPos.dir === -1 ? 'face-left' : ''}"
+            style="left:${appState.buddyPos.x}%;top:${appState.buddyPos.y}%;z-index:${Math.round(appState.buddyPos.y * 10)};"
+          >
+            ${renderBuddySpriteSVG(buddyId)}
+          </div>
+        `
+            : ''
+        }
+
+        <div
+          class="ac-actor-node ${pos.dir === -1 ? 'face-left' : ''}"
+          style="left:${pos.x}%;top:${pos.y}%;z-index:${Math.round(pos.y * 10)};"
+        >
+          <div class="ac-actor-inner">
+            ${renderVillagerSVG(appState.user.appearance, appState.user.rpg.equipped, { mood: appState.advMood })}
+          </div>
+        </div>
+
+        ${
+          !appState.townEditMode
+            ? `
+          <div class="ac-dpad-overlay">
+            <div class="ac-dpad" aria-label="全螢幕角色走動方向鍵">
+              <span></span>
+              <button type="button" class="ac-dpad-btn" data-dir="up" aria-label="往上走">▲</button>
+              <span></span>
+              <button type="button" class="ac-dpad-btn" data-dir="left" aria-label="往左走">◀</button>
+              <span></span>
+              <button type="button" class="ac-dpad-btn" data-dir="right" aria-label="往右走">▶</button>
+              <span></span>
+              <button type="button" class="ac-dpad-btn" data-dir="down" aria-label="往下走">▼</button>
+              <span></span>
+            </div>
+            <button type="button" class="ac-interact-fab" data-action="town-inspect-near">💬 調查旁邊日語</button>
+          </div>
+        `
+            : `
+          <div class="ac-fs-edit-bar">
+            <div id="ac-fs-edit-dock-container">${renderTownEditDockHtml()}</div>
+          </div>
+        `
+        }
+
+        ${bubbleHtml}
+      </div>
+    </div>
+  `;
+
+  initTownStageInteractions(document.getElementById('ac-fs-stage'));
 }
 
 function renderTownEditDockHtml() {
@@ -1572,8 +1790,8 @@ function renderAdventurerCardHtml() {
               <button type="button" class="ac-hud-pill ${appState.townEditMode ? 'edit-active' : ''}" data-action="toggle-town-edit">
                 ${appState.townEditMode ? '✓ 完成佈置' : '🛠️ 佈置位置'}
               </button>
-              <button type="button" class="ac-hud-pill ${appState.townExpanded ? 'active' : ''}" data-action="toggle-town-expand">
-                ${appState.townExpanded ? '縮小' : '🕹️ 搖桿'}
+              <button type="button" class="ac-hud-pill active" data-action="open-town-fs">
+                🖥️ 全螢幕橫幅
               </button>
             </div>
           </div>
@@ -2625,6 +2843,9 @@ function closeModal() {
   appState.printModal = null;
   elModalRoot.classList.add('hidden');
   elModalRoot.innerHTML = '';
+  if (appState.townFullscreen) {
+    renderTownFullscreen();
+  }
 }
 
 /* ---------- 🪞 動森風角色外型與男女捏臉 Modal ---------- */
@@ -4427,13 +4648,28 @@ elMain.addEventListener('click', async (e) => {
       appState.selectedFurnUid = null;
       playCoinJingle();
     }
-    await renderTodayTab();
+    refreshActiveTownView();
+    return;
+  }
+
+  if (action === 'open-town-fs') {
+    openTownFullscreen();
+    return;
+  }
+
+  if (action === 'close-town-fs') {
+    closeTownFullscreen();
+    return;
+  }
+
+  if (action === 'toggle-fs-rotate') {
+    appState.townFsRotate = !appState.townFsRotate;
+    renderTownFullscreen();
     return;
   }
 
   if (action === 'toggle-town-expand') {
-    appState.townExpanded = !appState.townExpanded;
-    await renderTodayTab();
+    openTownFullscreen();
     return;
   }
 
@@ -4457,7 +4693,7 @@ elMain.addEventListener('click', async (e) => {
       entry.flip = !entry.flip;
       playFurniturePlace();
       persistUser();
-      await renderTodayTab();
+      refreshActiveTownView();
     }
     return;
   }
@@ -4472,7 +4708,7 @@ elMain.addEventListener('click', async (e) => {
       appState.selectedFurnUid = list[0]?.uid || null;
       playFurniturePlace();
       persistUser();
-      await renderTodayTab();
+      refreshActiveTownView();
       if (furn) showToast(`📦 已將「${furn.kanji}」收回倉庫`);
     }
     return;
@@ -4494,7 +4730,7 @@ elMain.addEventListener('click', async (e) => {
     appState.selectedFurnUid = newUid;
     playFurniturePlace();
     persistUser();
-    await renderTodayTab();
+    refreshActiveTownView();
     handleSpeakSingle(furn.kana, null);
     return;
   }
@@ -4971,7 +5207,121 @@ elMain.addEventListener('click', async (e) => {
   }
 });
 
-// 支援電腦鍵盤 WASD ／ 方向鍵在小診所與街區內自由走動，按 E 調查旁邊傢俱
+// 🖥️ 全螢幕橫幅小鎮按鈕事件委派
+if (elTownFsRoot) {
+  elTownFsRoot.addEventListener('click', (e) => {
+    const actionEl = e.target.closest('[data-action]');
+    if (!actionEl) return;
+    const action = actionEl.dataset.action;
+
+    if (action === 'close-town-fs') {
+      closeTownFullscreen();
+      return;
+    }
+    if (action === 'toggle-fs-rotate') {
+      appState.townFsRotate = !appState.townFsRotate;
+      renderTownFullscreen();
+      return;
+    }
+    if (action === 'switch-zone') {
+      switchTownZone(actionEl.dataset.zone);
+      return;
+    }
+    if (action === 'toggle-town-edit') {
+      stopTownWalkLoop();
+      appState.townEditMode = !appState.townEditMode;
+      appState.advBubble = null;
+      if (appState.townEditMode) {
+        const first = getZonePlacements()[0];
+        appState.selectedFurnUid = first ? first.uid : null;
+        playFurniturePlace();
+      } else {
+        appState.selectedFurnUid = null;
+        playCoinJingle();
+      }
+      renderTownFullscreen();
+      return;
+    }
+    if (action === 'open-shop') {
+      openShopModal();
+      return;
+    }
+    if (action === 'open-creator') {
+      openCreatorModal();
+      return;
+    }
+    if (action === 'town-inspect-near') {
+      inspectNearestFurniture();
+      return;
+    }
+    if (action === 'dismiss-stage-bubble') {
+      appState.advBubble = null;
+      actionEl.remove();
+      return;
+    }
+    if (action === 'town-furn-speak') {
+      const entry = getZonePlacements().find((p) => p.uid === actionEl.dataset.uid);
+      if (entry) {
+        const furn = getFurnitureById(entry.itemId);
+        if (furn) handleSpeakSingle(furn.kana, null);
+      }
+      return;
+    }
+    if (action === 'town-furn-flip') {
+      const entry = getZonePlacements().find((p) => p.uid === actionEl.dataset.uid);
+      if (entry) {
+        entry.flip = !entry.flip;
+        playFurniturePlace();
+        persistUser();
+        renderTownFullscreen();
+      }
+      return;
+    }
+    if (action === 'town-furn-store') {
+      const zone = getCurrentZone();
+      const list = appState.user.town.placements[zone];
+      const idx = list.findIndex((p) => p.uid === actionEl.dataset.uid);
+      if (idx >= 0) {
+        const removed = list.splice(idx, 1)[0];
+        const furn = getFurnitureById(removed.itemId);
+        appState.selectedFurnUid = list[0]?.uid || null;
+        playFurniturePlace();
+        persistUser();
+        renderTownFullscreen();
+        if (furn) showToast(`📦 已將「${furn.kanji}」收回倉庫`);
+      }
+      return;
+    }
+    if (action === 'town-place-owned') {
+      const itemId = actionEl.dataset.itemId;
+      const furn = getFurnitureById(itemId);
+      if (!furn) return;
+      const zone = getCurrentZone();
+      const newUid = `p_${Date.now().toString(36)}`;
+      appState.user.town.placements[zone].push({
+        uid: newUid,
+        itemId,
+        x: 50,
+        y: 66,
+        flip: false,
+      });
+      appState.selectedFurnUid = newUid;
+      playFurniturePlace();
+      persistUser();
+      renderTownFullscreen();
+      handleSpeakSingle(furn.kana, null);
+    }
+  });
+}
+
+// 裝置旋轉或視窗縮放時，自動重算全螢幕橫幅方向
+window.addEventListener('resize', () => {
+  if (appState.townFullscreen) {
+    renderTownFullscreen();
+  }
+});
+
+// 支援電腦鍵盤 WASD ／ 方向鍵在小診所與街區內自由走動，按 E 調查旁邊傢俱，Esc 退出全螢幕
 const KEY_TO_DIR = {
   ArrowUp: 'up',
   KeyW: 'up',
@@ -4984,7 +5334,13 @@ const KEY_TO_DIR = {
 };
 
 window.addEventListener('keydown', (e) => {
-  if (appState.activeTab !== 'today' || appState.activeModal || appState.townEditMode) return;
+  if (e.code === 'Escape' && appState.townFullscreen && !appState.activeModal) {
+    e.preventDefault();
+    closeTownFullscreen();
+    return;
+  }
+  const inTownView = appState.townFullscreen || appState.activeTab === 'today';
+  if (!inTownView || appState.activeModal || appState.townEditMode) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
