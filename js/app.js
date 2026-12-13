@@ -79,6 +79,14 @@ import {
   pickBattleMonster,
   renderMonsterSVG,
 } from './battle.js';
+import {
+  analyzeMorae,
+  classifyVocab,
+  buildPracticalVariations,
+  findRelatedCourseContent,
+  buildVocabAiPrompt,
+  getDictionaryLinks,
+} from './vocabExtend.js';
 
 const initialUser = loadState();
 setSfxEnabled(initialUser.settings.soundEnabled !== false);
@@ -127,7 +135,8 @@ const appState = {
   sessionPlayedMed: new Set(),
 
   // Modal 狀態
-  activeModal: null, // null | 'bag' | 'creator' | 'shop' | 'dex' | 'quiz' | 'chest' | 'print' | 'fullscreen-player'
+  activeModal: null, // null | 'bag' | 'creator' | 'shop' | 'dex' | 'quiz' | 'chest' | 'print' | 'fullscreen-player' | 'vocab-extend'
+  extendVocabId: null,
   quiz: null,
   chestReward: null, // { reward, opened }
   printModal: null,
@@ -641,7 +650,10 @@ function renderFullscreenPlayerModal() {
         <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一句">⏭</button>
         ${
           !isDialogue
-            ? `<button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>`
+            ? `
+            <button type="button" class="fs-ctrl-btn" data-modal-action="fs-extend" aria-label="延伸學習此單字">✨</button>
+            <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>
+          `
             : ''
         }
       </div>
@@ -947,7 +959,10 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
           <div class="vocab-note">${escapeHtml(v.note)}</div>
           ${!expanded ? '<div class="vocab-expand-hint">點擊展開口語例句 ▾</div>' : ''}
         </div>
-        <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+        <div class="vocab-actions-right">
+          <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
+          <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+        </div>
       </div>
       ${
         expanded
@@ -960,6 +975,9 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
               <div class="example-zh">${escapeHtml(v.exampleZh)}</div>
             </div>
           </div>
+          <button type="button" class="vocab-extend-drawer-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}">
+            ✨ 延伸學習：音拍拆解・實戰變化句・關聯單字・AI 家教
+          </button>
         </div>
       `
           : ''
@@ -2835,7 +2853,10 @@ async function renderSentencesTab() {
               </div>
               <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
             </div>
-            <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+            <div class="vocab-actions-right">
+              <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
+              <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+            </div>
           </div>
           <div class="sentence-ex-box">
             <div class="sentence-ex-label">💬 簡單例句</div>
@@ -2934,6 +2955,7 @@ function closeModal() {
   const prevModal = appState.activeModal;
   clearQuizTimer();
   appState.activeModal = null;
+  appState.extendVocabId = null;
   appState.quiz = null;
   appState.chestReward = null;
   appState.printModal = null;
@@ -2944,6 +2966,205 @@ function closeModal() {
   } else if (prevModal === 'creator' || prevModal === 'bag' || prevModal === 'shop') {
     refreshActiveTownView();
   }
+}
+
+/* ---------- ✨ 單字延伸學習 Modal（音拍拆解・實戰變化句・關聯詞・AI 家教） ---------- */
+
+function findVocabById(vocabId) {
+  if (!vocabId) return null;
+  for (const dayData of appState.daysCache.values()) {
+    const found = (dayData?.vocab || []).find((item) => item.id === vocabId);
+    if (found) {
+      return { ...found, day: dayData.day };
+    }
+  }
+  return null;
+}
+
+async function openVocabExtendModal(vocabId) {
+  stopTownWalkLoop();
+  if (appState.blindPlayer && !appState.blindPlayer.paused) {
+    stopSpeech();
+    releaseWakeLock();
+    appState.blindPlayer.paused = true;
+    updateBlindPlayButtons();
+  }
+  await loadAllAvailableDays();
+  const v = findVocabById(vocabId);
+  if (!v) {
+    showToast('找不到該單字資料');
+    return;
+  }
+  appState.activeModal = 'vocab-extend';
+  appState.extendVocabId = vocabId;
+  renderVocabExtendModal();
+  elModalRoot.classList.remove('hidden');
+  playBubblePop();
+}
+
+function renderVocabExtendModal() {
+  const v = findVocabById(appState.extendVocabId);
+  if (!v) return;
+  const showKanji = appState.user.settings.showKanji;
+  const flagged = isWeakVocab(v.id);
+  const isMed = v.track === 'medical';
+  const icon = getVocabIcon(v);
+  const pos = classifyVocab(v);
+  const moraInfo = analyzeMorae(v.kana);
+  const variations = buildPracticalVariations(v, pos);
+  const { relatedVocab, mentions } = findRelatedCourseContent(v, appState.daysCache);
+  const dictLinks = getDictionaryLinks(v);
+
+  const moraHtml = moraInfo.morae
+    .map((m) => {
+      const isSpecial = m === 'っ' || m === 'ッ' || m === 'ー' || m === 'ん' || m === 'ン' || m.length > 1;
+      return `<span class="ve-mora-chip ${isSpecial ? 'special' : ''}">${escapeHtml(m)}</span>`;
+    })
+    .join('');
+
+  const tipsHtml = moraInfo.tips.map((t) => `<li>${escapeHtml(t)}</li>`).join('');
+
+  const variationsHtml = variations
+    .map(
+      (item) => `
+      <div class="ve-var-row">
+        <button type="button" class="icon-btn speak-btn" style="width:32px;height:32px;font-size:14px;" data-modal-action="ve-speak" data-text="${escapeHtml(item.kana)}" aria-label="播放變化句">🔊</button>
+        <div class="ve-var-body">
+          <span class="ve-var-tag">${escapeHtml(item.label)}</span>
+          <div class="ve-var-jp">${escapeHtml(showKanji ? item.ja : item.kana)}</div>
+          <div class="ve-var-zh">${escapeHtml(item.zh)}</div>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+
+  const mentionsHtml =
+    mentions.length > 0
+      ? mentions
+          .map(
+            (m) => `
+          <div class="ve-var-row">
+            <button type="button" class="icon-btn speak-btn" style="width:32px;height:32px;font-size:14px;" data-modal-action="ve-speak" data-text="${escapeHtml(m.kana)}" aria-label="播放課程例句">🔊</button>
+            <div class="ve-var-body">
+              <span class="ve-var-tag" style="background:#ECFDF5;color:#047857;">${escapeHtml(m.source)}</span>
+              <div class="ve-var-jp">${escapeHtml(showKanji ? m.ja : m.kana)}</div>
+              <div class="ve-var-zh">${escapeHtml(m.zh)}</div>
+            </div>
+          </div>
+        `
+          )
+          .join('')
+      : '';
+
+  const relatedHtml =
+    relatedVocab.length > 0
+      ? `
+      <div class="ve-related-grid">
+        ${relatedVocab
+          .map(
+            (rv) => `
+          <button type="button" class="ve-related-card" data-modal-action="ve-open-related" data-id="${escapeHtml(rv.id)}">
+            <span class="ve-related-kana">${getVocabIcon(rv)} ${escapeHtml(rv.kana)}</span>
+            ${showKanji && rv.kanji && rv.kanji !== rv.kana ? `<span style="font-size:11.5px;color:#475569;font-family:var(--font-jp);">${escapeHtml(rv.kanji)}</span>` : ''}
+            <span class="ve-related-zh">${escapeHtml(rv.meaning)}（Day ${rv.day}）</span>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+    `
+      : '<p class="setting-hint" style="margin:0;">目前尚無其他關聯詞。</p>';
+
+  const dictLinksHtml = dictLinks
+    .map(
+      (d) =>
+        `<a class="ve-dict-link" href="${escapeHtml(d.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.label)}</a>`
+    )
+    .join('');
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">✨ 單字延伸學習</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ve-hero-card">
+          <div class="ve-hero-top">
+            <div class="ve-hero-icon">${icon}</div>
+            <div style="flex:1;min-width:0;">
+              <div class="vocab-badges" style="margin-bottom:4px;">
+                <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
+                <span class="day-mini-tag">Day ${v.day}</span>
+                <span class="ve-pos-pill" style="background:${pos.badgeColor};">${escapeHtml(pos.label)}</span>
+              </div>
+              <div class="ve-hero-kana">${escapeHtml(v.kana)}</div>
+              ${v.kanji && v.kanji !== v.kana ? `<div class="ve-hero-kanji">漢字：${escapeHtml(v.kanji)}</div>` : ''}
+              <div class="ve-hero-meaning">${escapeHtml(v.meaning)}</div>
+            </div>
+          </div>
+          ${v.note ? `<div class="vocab-note" style="margin-top:8px;">💡 ${escapeHtml(v.note)}</div>` : ''}
+          <div class="ve-hero-audio-row">
+            <button type="button" class="btn btn-primary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="1">🔊 正常朗讀</button>
+            <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="0.6">🐢 0.6x 慢速拆解</button>
+            <button type="button" class="btn ${flagged ? 'btn-danger-outline' : 'btn-secondary'}" style="padding:7px 10px;font-size:12.5px;" data-modal-action="ve-toggle-weak" data-id="${escapeHtml(v.id)}">${flagged ? '🚩 已在弱點池' : '🚩 加入弱點'}</button>
+          </div>
+        </div>
+
+        <div class="ve-section">
+          <h3 class="ve-section-title">
+            <span>🎵 音拍節奏拆解</span>
+            <span class="day-mini-tag">共 ${moraInfo.count} 拍</span>
+          </h3>
+          <div class="ve-mora-strip">${moraHtml}</div>
+          <ul class="ve-tip-list">${tipsHtml}</ul>
+        </div>
+
+        <div class="ve-section">
+          <h3 class="ve-section-title">
+            <span>🔄 實戰變化與延伸短句</span>
+            <span style="font-size:11px;color:var(--ink-muted);">點 🔊 立即聽</span>
+          </h3>
+          <div class="ve-var-list">
+            ${
+              v.exampleKana
+                ? `
+              <div class="ve-var-row" style="background:#FFFBEB;border-color:#FDE68A;">
+                <button type="button" class="icon-btn speak-btn" style="width:32px;height:32px;font-size:14px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.exampleKana)}" aria-label="播放原課例句">🔊</button>
+                <div class="ve-var-body">
+                  <span class="ve-var-tag" style="background:#FEF3C7;color:#92400E;">本課核心例句</span>
+                  <div class="ve-var-jp">${escapeHtml(showKanji ? v.exampleJa || v.exampleKana : v.exampleKana)}</div>
+                  <div class="ve-var-zh">${escapeHtml(v.exampleZh || '')}</div>
+                </div>
+              </div>
+            `
+                : ''
+            }
+            ${variationsHtml}
+            ${mentionsHtml}
+          </div>
+        </div>
+
+        <div class="ve-section">
+          <h3 class="ve-section-title">
+            <span>🔗 課程關聯單字（點擊直接延伸跳轉）</span>
+          </h3>
+          ${relatedHtml}
+        </div>
+
+        <div class="ve-section" style="margin-bottom:4px;">
+          <h3 class="ve-section-title">
+            <span>🤖 AI 深度家教＆外部辭典</span>
+          </h3>
+          <button type="button" class="btn btn-primary btn-block" data-modal-action="ve-copy-ai" data-id="${escapeHtml(v.id)}">
+            📋 複製此單字 AI 延伸提問（貼給 ChatGPT / Gemini）
+          </button>
+          <div class="ve-dict-links">${dictLinksHtml}</div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 /* ---------- 🪞 動森風角色外型與男女捏臉 Modal ---------- */
@@ -4448,12 +4669,73 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'fs-extend' && appState.blindPlayer) {
+    const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
+    if (cur?.id) {
+      await openVocabExtendModal(cur.id);
+    }
+    return;
+  }
+
   if (act === 'fs-flag' && appState.blindPlayer) {
     const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
     if (cur) {
       toggleWeakVocab(cur.id);
       renderFullscreenPlayerModal();
     }
+    return;
+  }
+
+  // ✨ 單字延伸學習 Modal 互動
+  if (act === 've-speak') {
+    const text = el.dataset.text;
+    const rateOverride = el.dataset.rate ? Number(el.dataset.rate) : null;
+    if (text) {
+      handleSpeakSingle(text, el, { rateOverride });
+    }
+    return;
+  }
+
+  if (act === 've-open-related') {
+    const targetId = el.dataset.id;
+    if (targetId) {
+      appState.extendVocabId = targetId;
+      renderVocabExtendModal();
+      const bodyEl = elModalRoot.querySelector('.modal-body');
+      if (bodyEl) bodyEl.scrollTop = 0;
+      playBubblePop();
+    }
+    return;
+  }
+
+  if (act === 've-toggle-weak') {
+    const targetId = el.dataset.id;
+    if (targetId) {
+      toggleWeakVocab(targetId);
+      renderVocabExtendModal();
+      renderCurrentTab();
+    }
+    return;
+  }
+
+  if (act === 've-copy-ai') {
+    const v = findVocabById(el.dataset.id);
+    if (!v) return;
+    const pos = classifyVocab(v);
+    const promptText = buildVocabAiPrompt(v, pos);
+    try {
+      await navigator.clipboard.writeText(promptText);
+      showToast('已複製 AI 延伸學習提問詞！可貼到 ChatGPT / Gemini 📋');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = promptText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('已複製 AI 延伸學習提問詞！📋');
+    }
+    playBubblePop();
     return;
   }
 
@@ -5038,6 +5320,12 @@ elMain.addEventListener('click', async (e) => {
         }
       : null;
     handleSpeakSingle(text, actionEl, { vocabMeta });
+    return;
+  }
+
+  if (action === 'open-vocab-extend') {
+    e.stopPropagation();
+    await openVocabExtendModal(actionEl.dataset.id);
     return;
   }
 

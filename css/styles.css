@@ -4470,3 +4470,263 @@ a {
   padding: 0;
   margin: 0;
 }
+
+/* ==========================================================================
+   ✨ 單字延伸學習按鈕與 Modal（音拍拆解・實戰變化句・關聯詞・AI 家教）
+   ========================================================================== */
+
+.vocab-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.icon-btn.extend-btn {
+  background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+  color: #B45309;
+  border-color: #F59E0B;
+  font-size: 15px;
+}
+
+.icon-btn.extend-btn:active {
+  transform: scale(0.93);
+}
+
+.vocab-extend-drawer-btn {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px dashed #F59E0B;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ve-hero-card {
+  background: linear-gradient(180deg, #FFFDF7 0%, #F0FDF4 100%);
+  border: 1.5px solid #BBF7D0;
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.ve-hero-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.ve-hero-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.ve-hero-kana {
+  font-family: var(--font-jp);
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.ve-hero-kanji {
+  font-family: var(--font-jp);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.ve-hero-meaning {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0F766E;
+  margin-top: 4px;
+}
+
+.ve-pos-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  color: #FFFFFF;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ve-hero-audio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+
+.ve-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 11px;
+}
+
+.ve-section-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ve-mora-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.ve-mora-chip {
+  font-family: var(--font-jp);
+  font-size: 15px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: #F1F5F9;
+  color: var(--ink);
+  border: 1px solid #CBD5E1;
+}
+
+.ve-mora-chip.special {
+  background: #FEF3C7;
+  border-color: #F59E0B;
+  color: #92400E;
+}
+
+.ve-tip-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.ve-var-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ve-var-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+
+.ve-var-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ve-var-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #E0F2FE;
+  color: #0369A1;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-bottom: 3px;
+}
+
+.ve-var-jp {
+  font-family: var(--font-jp);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.ve-var-zh {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.ve-related-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ve-related-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: #FFFDF7;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ve-related-card:active {
+  background: #FEF3C7;
+}
+
+.ve-related-kana {
+  font-family: var(--font-jp);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.ve-related-zh {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.ve-dict-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.ve-dict-link {
+  flex: 1;
+  min-width: 96px;
+  text-align: center;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
