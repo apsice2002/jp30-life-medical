@@ -866,6 +866,7 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
   font-size: 12.5px;
@@ -885,10 +886,42 @@ a {
   border: 1px solid var(--med-border);
 }
 
-.blind-play-btn.playing {
+.blind-play-btn.chunk-btn {
+  background: #FEF3C7;
+  color: #92400E;
+  border-color: #F59E0B;
+}
+
+.blind-play-btn.playing,
+.blind-play-btn.chunk-btn.playing {
   background: #0F172A;
   color: #FFFFFF;
   border-color: #0F172A;
+}
+
+.vocab-chunk-entry-btn {
+  grid-column: 1 / -1;
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+}
+
+.weak-blind-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.chunk-btn-soft {
+  background: #FFFBEB !important;
+  color: #92400E !important;
+  border: 1px solid #F59E0B !important;
+}
+
+.chunk-btn-soft.playing {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+  border-color: #0F172A !important;
 }
 
 /* 單字項目 */
@@ -2678,6 +2711,94 @@ a {
   background: #0F766E;
   color: #FFFFFF;
   border-color: #14B8A6;
+}
+
+.fs-chunk-bar {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 14px;
+  background: rgba(15, 118, 110, 0.2);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+}
+
+.fs-chunk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fs-chunk-nav-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.14);
+  color: #F8FAFC;
+  flex-shrink: 0;
+}
+
+.fs-chunk-nav-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.fs-chunk-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #CCFBF1;
+  text-align: center;
+}
+
+.fs-chunk-round-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.24);
+  color: #FDE68A;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fs-chunk-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.fs-chunk-pill {
+  padding: 4px 5px;
+  border-radius: 8px;
+  font-family: var(--font-jp);
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #CBD5E1;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-chunk-pill.active {
+  background: #14B8A6;
+  color: #042F2E;
+  border-color: #5EEAD4;
+  font-weight: 800;
+}
+
+@media (max-height: 700px) {
+  .fullscreen-player.has-chunk-bar .fs-phase-badge {
+    margin-bottom: 10px;
+  }
+  .fullscreen-player.has-chunk-bar .fs-kana {
+    font-size: clamp(2rem, 9.5vw, 3.6rem);
+  }
 }
 
 .fs-stage {

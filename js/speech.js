@@ -520,11 +520,16 @@ export async function playVocabSequence(items, options = {}) {
     voiceURI = '',
     mode = 'ja2',
     startIndex = 0,
+    rangeStart = 0,
+    rangeEnd = null,
+    loopRange = false,
+    loopGapMs = 1700,
     repeats = 2,
     repeatGapMs = 650,
     intervalMs = 1500,
     onItemStart,
     onPhaseChange,
+    onLoopRound,
     onComplete,
     onStop,
   } = options;
@@ -545,12 +550,19 @@ export async function playVocabSequence(items, options = {}) {
 
   const myToken = ++sequenceToken;
   isSequenceRunning = true;
-  const safeStart = Math.max(0, Math.min(startIndex, items.length - 1));
+  const safeRangeStart = Math.max(0, Math.min(Number(rangeStart) || 0, items.length - 1));
+  const rawEnd = rangeEnd === null || rangeEnd === undefined ? items.length - 1 : Number(rangeEnd);
+  const safeRangeEnd = Math.max(
+    safeRangeStart,
+    Math.min(Number.isFinite(rawEnd) ? rawEnd : items.length - 1, items.length - 1)
+  );
+  let i = Math.max(safeRangeStart, Math.min(Number(startIndex) || safeRangeStart, safeRangeEnd));
+  let round = 1;
 
-  const speakJaTimes = async (text, count, pitch, item, i) => {
+  const speakJaTimes = async (text, count, pitch, item, curIdx) => {
     for (let r = 0; r < count; r++) {
       if (myToken !== sequenceToken) return false;
-      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, i, items.length, r + 1);
+      if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, curIdx, items.length, r + 1);
       const res = await speakText(text, { rate: readRate(), voiceURI, pitch });
       if (myToken !== sequenceToken) return false;
       if (!res.ok && res.reason === 'canceled') return 'canceled';
@@ -562,8 +574,7 @@ export async function playVocabSequence(items, options = {}) {
     return true;
   };
 
-  for (let i = safeStart; i < items.length; i++) {
-    if (myToken !== sequenceToken) break;
+  while (myToken === sequenceToken) {
     const item = items[i];
     if (typeof onItemStart === 'function') {
       onItemStart(item, i, items.length);
@@ -619,9 +630,20 @@ export async function playVocabSequence(items, options = {}) {
 
     if (myToken !== sequenceToken) break;
 
-    if (i < items.length - 1) {
+    if (i < safeRangeEnd) {
       const cont = await waitMs(scaleGap(intervalMs), myToken);
       if (!cont) break;
+      i++;
+    } else if (loopRange) {
+      const cont = await waitMs(scaleGap(loopGapMs), myToken);
+      if (!cont) break;
+      round++;
+      i = safeRangeStart;
+      if (typeof onLoopRound === 'function') {
+        onLoopRound(round);
+      }
+    } else {
+      break;
     }
   }
 

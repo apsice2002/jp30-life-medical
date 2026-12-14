@@ -99,6 +99,7 @@ export function getDefaultState() {
       aiSpeedPreset: 'ultra_slow', // 'ultra_slow' | 'slow_clear' | 'natural'
       blindMode: 'ja2', // 'ja2' | 'ja_zh' | 'ja2_zh'
       blindShuffle: false,
+      blindChunkLoop: false,
       sentencePlayMode: 'ja_zh_ex', // 'ja_zh_ex' | 'ja2_zh_ex'
       soundEnabled: true,
       stageCollapsed: false,
@@ -372,6 +373,7 @@ function sanitizeState(raw) {
       aiSpeedPreset,
       blindMode: ['ja2', 'ja_zh', 'ja2_zh'].includes(rawSettings.blindMode) ? rawSettings.blindMode : 'ja2',
       blindShuffle: Boolean(rawSettings.blindShuffle),
+      blindChunkLoop: Boolean(rawSettings.blindChunkLoop),
       sentencePlayMode: rawSettings.sentencePlayMode === 'ja2_zh_ex' ? 'ja2_zh_ex' : 'ja_zh_ex',
       soundEnabled: rawSettings.soundEnabled !== undefined ? Boolean(rawSettings.soundEnabled) : true,
       stageCollapsed: Boolean(rawSettings.stageCollapsed),

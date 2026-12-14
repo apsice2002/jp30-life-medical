@@ -465,10 +465,19 @@ function updatePlayingHighlight() {
 
 function updateBlindPlayButtons() {
   const active = isSequenceActive() || Boolean(appState.blindPlayer && !appState.blindPlayer.paused);
+  const isChunkActive = active && Boolean(appState.blindPlayer?.chunkLoop);
+  const isFullActive = active && !isChunkActive;
+
   document.querySelectorAll('[data-action="blind-play"]').forEach((btn) => {
-    btn.classList.toggle('playing', active);
+    btn.classList.toggle('playing', isFullActive);
     const defaultText = btn.dataset.defaultLabel || '▶ 本頁連續盲聽';
-    btn.textContent = active ? '⏹ 停止盲聽播放' : defaultText;
+    btn.textContent = isFullActive ? '⏹ 停止盲聽播放' : defaultText;
+  });
+
+  document.querySelectorAll('[data-action="blind-play-chunk"]').forEach((btn) => {
+    btn.classList.toggle('playing', isChunkActive);
+    const defaultText = btn.dataset.defaultLabel || '🔄 5詞循環';
+    btn.textContent = isChunkActive ? '⏹ 停止 5 詞循環' : defaultText;
   });
 }
 
@@ -528,6 +537,20 @@ function getSentenceModeLabel(mode) {
   return mode === 'ja2_zh_ex' ? '🔁🌐 日2→中→例句' : '🌐💬 日1→中→例句';
 }
 
+const BLIND_CHUNK_SIZE = 5;
+
+function getBlindChunkWindow(total, index, chunkSize = BLIND_CHUNK_SIZE) {
+  const safeTotal = Math.max(1, total || 0);
+  const safeIdx = Math.max(0, Math.min(index || 0, safeTotal - 1));
+  const totalGroups = Math.max(1, Math.ceil(safeTotal / chunkSize));
+  const groupIndex = Math.max(0, Math.min(totalGroups - 1, Math.floor(safeIdx / chunkSize)));
+  const start = groupIndex * chunkSize;
+  const end = Math.min(safeTotal - 1, start + chunkSize - 1);
+  const size = end - start + 1;
+  const posInGroup = Math.max(0, Math.min(size - 1, safeIdx - start));
+  return { groupIndex, totalGroups, start, end, size, posInGroup };
+}
+
 function renderFullscreenPlayerModal() {
   const bp = appState.blindPlayer;
   if (!bp || bp.playlist.length === 0) return;
@@ -538,6 +561,8 @@ function renderFullscreenPlayerModal() {
   const rate = appState.user.settings.speechRate;
   const isDialogue = bp.kind === 'dialogue';
   const isSentence = bp.kind === 'sentence';
+  const isChunkMode = !isDialogue && Boolean(bp.chunkLoop);
+  const chunkWin = isChunkMode ? getBlindChunkWindow(total, bp.index) : null;
   const mode = isSentence
     ? appState.user.settings.sentencePlayMode || 'ja_zh_ex'
     : appState.user.settings.blindMode || 'ja2';
@@ -564,6 +589,33 @@ function renderFullscreenPlayerModal() {
   const topTagHtml = isDialogue
     ? `<span class="fs-track-pill medical">${escapeHtml(bp.title || '情境對話')}</span>`
     : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isSentence ? '例句聽・' : ''}${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>`;
+
+  const counterText = isChunkMode
+    ? `組內 ${chunkWin.posInGroup + 1}/${chunkWin.size}・總 ${bp.index + 1}/${total}`
+    : `${bp.index + 1} / ${total}`;
+
+  const chunkBarHtml = isChunkMode
+    ? `
+      <div class="fs-chunk-bar">
+        <div class="fs-chunk-head">
+          <button type="button" class="fs-chunk-nav-btn" data-modal-action="fs-chunk-prev" ${chunkWin.totalGroups <= 1 ? 'disabled' : ''}>◀ 上組</button>
+          <div class="fs-chunk-info">
+            <span>第 ${chunkWin.groupIndex + 1}/${chunkWin.totalGroups} 組（#${chunkWin.start + 1}–${chunkWin.end + 1}）</span>
+            <span class="fs-chunk-round-pill">第 ${bp.chunkRound || 1} 輪</span>
+          </div>
+          <button type="button" class="fs-chunk-nav-btn" data-modal-action="fs-chunk-next" ${chunkWin.totalGroups <= 1 ? 'disabled' : ''}>下組 ▶</button>
+        </div>
+        <div class="fs-chunk-pills">
+          ${Array.from({ length: chunkWin.size }, (_, k) => {
+            const targetIdx = chunkWin.start + k;
+            const wItem = bp.playlist[targetIdx];
+            const pillLabel = bp.blindMask ? `#${k + 1}` : `${k + 1} ${wItem?.kana || ''}`;
+            return `<button type="button" class="fs-chunk-pill ${bp.index === targetIdx ? 'active' : ''}" data-modal-action="fs-jump-idx" data-idx="${targetIdx}" title="${bp.blindMask ? `第 ${k + 1} 詞` : escapeHtml(wItem?.kana || '')}">${escapeHtml(pillLabel)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    `
+    : '';
 
   const exampleBoxHtml =
     isSentence && exampleJpText
@@ -599,11 +651,11 @@ function renderFullscreenPlayerModal() {
   const modeBtnActive = isSentence ? mode === 'ja2_zh_ex' : mode !== 'ja2';
 
   elModalRoot.innerHTML = `
-    <div class="fullscreen-player" role="region" aria-label="全螢幕大字聽力播放器">
+    <div class="fullscreen-player ${isChunkMode ? 'has-chunk-bar' : ''}" role="region" aria-label="全螢幕大字聽力播放器">
       <div>
         <div class="fs-top">
           <div class="fs-progress-group">
-            <span class="fs-counter">${bp.index + 1} / ${total}</span>
+            <span class="fs-counter">${counterText}</span>
             ${topTagHtml}
           </div>
           <div class="fs-top-actions">
@@ -622,6 +674,9 @@ function renderFullscreenPlayerModal() {
           ${
             !isDialogue
               ? `
+            <button type="button" class="fs-opt-chip ${isChunkMode ? 'active' : ''}" data-modal-action="fs-toggle-chunk">
+              ${isChunkMode ? '🔄 5詞循環中' : '🔄 5詞循環'}
+            </button>
             <button type="button" class="fs-opt-chip ${shuffle ? 'active' : ''}" data-modal-action="fs-toggle-shuffle">
               ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
             </button>
@@ -635,6 +690,7 @@ function renderFullscreenPlayerModal() {
             ${getSpeechRateMeta(rate).short}
           </button>
         </div>
+        ${chunkBarHtml}
       </div>
 
       <div class="fs-stage">
@@ -715,12 +771,19 @@ function runBlindPlaybackFrom(startIndex) {
       ? appState.user.settings.sentencePlayMode || 'ja_zh_ex'
       : appState.user.settings.blindMode || 'ja2';
 
+  const isChunk = bp.kind !== 'dialogue' && Boolean(bp.chunkLoop);
+  const chunkWin = isChunk ? getBlindChunkWindow(bp.playlist.length, bp.index) : null;
+
   playVocabSequence(bp.playlist, {
     rate: appState.user.settings.speechRate,
     getRate: () => appState.user.settings.speechRate,
     voiceURI: appState.user.settings.voiceURI,
     mode: activeMode,
     startIndex: bp.index,
+    rangeStart: chunkWin ? chunkWin.start : 0,
+    rangeEnd: chunkWin ? chunkWin.end : bp.playlist.length - 1,
+    loopRange: isChunk,
+    loopGapMs: 1700,
     repeats: 2,
     intervalMs: bp.kind === 'dialogue' ? 1100 : 1450,
     onItemStart: (item, index, total) => {
@@ -738,7 +801,12 @@ function runBlindPlaybackFrom(startIndex) {
               ? '日→中'
               : '日×2';
       const label = appState.blindPlayer.kind === 'dialogue' ? `${item.role}：${item.kana}` : `${item.kana} — ${item.meaning}`;
-      elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${label}`;
+      if (appState.blindPlayer.chunkLoop && appState.blindPlayer.kind !== 'dialogue') {
+        const cw = getBlindChunkWindow(total, index);
+        elPlayerBannerText.textContent = `🔄組${cw.groupIndex + 1}/${cw.totalGroups}(輪${appState.blindPlayer.chunkRound || 1}) ${modeTag} (${cw.posInGroup + 1}/${cw.size})：${label}`;
+      } else {
+        elPlayerBannerText.textContent = `${modeTag} (${index + 1}/${total})：${label}`;
+      }
       updatePlayingHighlight();
       updateBlindPlayButtons();
       if (appState.activeModal === 'fullscreen-player') {
@@ -749,6 +817,13 @@ function runBlindPlaybackFrom(startIndex) {
       if (!appState.blindPlayer) return;
       appState.blindPlayer.phase = phase;
       appState.blindPlayer.passNumber = passNumber;
+      if (appState.activeModal === 'fullscreen-player') {
+        renderFullscreenPlayerModal();
+      }
+    },
+    onLoopRound: (round) => {
+      if (!appState.blindPlayer) return;
+      appState.blindPlayer.chunkRound = round;
       if (appState.activeModal === 'fullscreen-player') {
         renderFullscreenPlayerModal();
       }
@@ -773,14 +848,22 @@ function runBlindPlaybackFrom(startIndex) {
   });
 }
 
-function startBlindPlayback(items) {
+function startBlindPlayback(items, { chunkLoop = null } = {}) {
   if (!isSpeechSupported()) {
     showToast('此瀏覽器不支援語音合成');
     return;
   }
+  const targetChunk = chunkLoop !== null ? Boolean(chunkLoop) : Boolean(appState.user.settings.blindChunkLoop);
   if (isSequenceActive()) {
-    stopBlindPlayback();
-    return;
+    if (
+      appState.blindPlayer &&
+      appState.blindPlayer.kind === 'vocab' &&
+      Boolean(appState.blindPlayer.chunkLoop) === targetChunk
+    ) {
+      stopBlindPlayback();
+      return;
+    }
+    stopSpeech();
   }
   if (!items || items.length === 0) {
     showToast('目前清單沒有可播放的單字');
@@ -790,7 +873,7 @@ function startBlindPlayback(items) {
   const playlist = appState.user.settings.blindShuffle ? shuffleItems(items) : [...items];
   appState.blindPlayer = {
     kind: 'vocab',
-    title: '單字連播',
+    title: targetChunk ? '5 詞循環盲聽' : '單字連播',
     rawItems: [...items],
     playlist,
     index: 0,
@@ -799,13 +882,15 @@ function startBlindPlayback(items) {
     blindMask: false,
     peeked: false,
     paused: false,
+    chunkLoop: targetChunk,
+    chunkRound: 1,
   };
 
   openFullscreenPlayerModal();
   runBlindPlaybackFrom(0);
 }
 
-function startSentencePlayback(items, startIndex = 0, { openFullscreen = true } = {}) {
+function startSentencePlayback(items, startIndex = 0, { openFullscreen = true, chunkLoop = null } = {}) {
   if (!isSpeechSupported()) {
     showToast('此瀏覽器不支援語音合成');
     return;
@@ -817,6 +902,7 @@ function startSentencePlayback(items, startIndex = 0, { openFullscreen = true } 
   stopSpeech();
 
   const shouldShuffle = openFullscreen && startIndex === 0 && appState.user.settings.blindShuffle;
+  const targetChunk = chunkLoop !== null ? Boolean(chunkLoop) : Boolean(appState.user.settings.blindChunkLoop);
   const playlist = shouldShuffle ? shuffleItems(items) : [...items];
   appState.blindPlayer = {
     kind: 'sentence',
@@ -829,6 +915,8 @@ function startSentencePlayback(items, startIndex = 0, { openFullscreen = true } 
     blindMask: false,
     peeked: false,
     paused: false,
+    chunkLoop: targetChunk,
+    chunkRound: 1,
   };
 
   if (openFullscreen) {
@@ -859,6 +947,8 @@ function startDialoguePlayback(dialogue) {
     blindMask: true, // 對話與短段落預設開啟盲聽遮罩
     peeked: false,
     paused: false,
+    chunkLoop: false,
+    chunkRound: 1,
   };
 
   openFullscreenPlayerModal();
@@ -2259,6 +2349,7 @@ async function renderTodayTab() {
       <div class="vocab-entry-actions">
         <button type="button" class="btn btn-primary" data-action="open-today-vocab">📚 開啟今日單字表</button>
         <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="today" data-default-label="🎧 今日連續盲聽">🎧 今日連續盲聽</button>
+        <button type="button" class="btn btn-secondary vocab-chunk-entry-btn" data-action="blind-play-chunk" data-source="today" data-default-label="🔄 5 詞循環記憶盲聽（每次 5 詞反覆聽・可換組）">🔄 5 詞循環記憶盲聽（每次 5 詞反覆聽・可換組）</button>
       </div>
 
       <div class="battle-entry-grid">
@@ -2515,8 +2606,9 @@ async function renderVocabTab() {
 
     <div class="vocab-meta-bar">
       <span>顯示 <strong>${filtered.length}</strong> 詞</span>
-      <div style="display:flex;gap:6px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
         <button type="button" class="blind-play-btn" style="background:var(--life-soft);color:var(--life);border-color:#BFDBFE;" data-action="start-vocab-kanji-quiz">🈯 漢字讀音斬</button>
+        <button type="button" class="blind-play-btn chunk-btn" data-action="blind-play-chunk" data-source="vocab" data-default-label="🔄 5詞循環">🔄 5詞循環</button>
         <button type="button" class="blind-play-btn" data-action="blind-play" data-source="vocab" data-default-label="▶ 連續盲聽">▶ 連續盲聽</button>
       </div>
     </div>
@@ -2641,7 +2733,10 @@ async function renderWeakTab() {
       <div class="toolbar-row" style="flex-direction:column;align-items:stretch;">
         <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點復仇打怪戰（答對 3 次消滅紅燈＋收服怪物）</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞）</button>
-        <button type="button" class="btn btn-secondary btn-block" data-action="blind-play" data-source="weak" data-default-label="🎧 連續播放（通勤盲聽模式｜每詞 2 遍）">🎧 連續播放（通勤盲聽模式｜每詞 2 遍）</button>
+        <div class="weak-blind-row">
+          <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="weak" data-default-label="🎧 全部連續盲聽">🎧 全部連續盲聽</button>
+          <button type="button" class="btn btn-secondary chunk-btn-soft" data-action="blind-play-chunk" data-source="weak" data-default-label="🔄 5 詞循環盲聽">🔄 5 詞循環盲聽</button>
+        </div>
         <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
         <button type="button" class="btn btn-secondary btn-block" data-action="copy-weak-dialogue-prompt">🎭 複製【弱點串燒對話】AI Prompt（把紅燈詞編進對話）</button>
       </div>
@@ -2818,6 +2913,7 @@ async function renderSentencesTab() {
   const showDayTag = appState.vocabFilterDay === 'all';
   const sentenceMode = appState.user.settings.sentencePlayMode || 'ja_zh_ex';
   const shuffle = Boolean(appState.user.settings.blindShuffle);
+  const chunkLoop = Boolean(appState.user.settings.blindChunkLoop);
 
   const dayOptionsHtml = [
     `<option value="all" ${selectedDayVal === 'all' ? 'selected' : ''}>全部已開放（Day 1–${availableDays[availableDays.length - 1] || 1}）</option>`,
@@ -2885,17 +2981,20 @@ async function renderSentencesTab() {
           <button type="button" class="filter-pill medical ${appState.vocabFilterTrack === 'medical' ? 'active' : ''}" data-action="sentence-track" data-track="medical">醫療</button>
         </div>
       </div>
-      <div class="toolbar-row">
-        <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 8px;font-size:12.5px;" data-action="sentence-toggle-mode">
+      <div class="toolbar-row" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" style="flex:1;min-width:120px;padding:7px 8px;font-size:12px;" data-action="sentence-toggle-mode">
           ${getSentenceModeLabel(sentenceMode)}
         </button>
-        <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 8px;font-size:12.5px;" data-action="sentence-toggle-shuffle">
+        <button type="button" class="btn btn-secondary" style="flex:1;min-width:100px;padding:7px 8px;font-size:12px;" data-action="sentence-toggle-shuffle">
           ${shuffle ? '🔀 隨機順序' : '➡️ 順序播放'}
+        </button>
+        <button type="button" class="btn btn-secondary ${chunkLoop ? 'chunk-btn-soft' : ''}" style="flex:1;min-width:110px;padding:7px 8px;font-size:12px;" data-action="sentence-toggle-chunk">
+          ${chunkLoop ? '🔄 5詞循環：開' : '🔄 5詞循環：關'}
         </button>
       </div>
       <div class="toolbar-row">
         <button type="button" class="btn btn-primary btn-block" data-action="start-sentence-play">
-          🎧 全螢幕大字連播（共 ${filtered.length} 組：詞 → 中 → 簡單例句）
+          🎧 全螢幕大字連播（共 ${filtered.length} 組${chunkLoop ? '・5 詞一組循環' : '：詞 → 中 → 簡單例句'}）
         </button>
       </div>
     </div>
@@ -4614,6 +4713,57 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'fs-toggle-chunk' && appState.blindPlayer && appState.blindPlayer.kind !== 'dialogue') {
+    const bp = appState.blindPlayer;
+    bp.chunkLoop = !bp.chunkLoop;
+    bp.chunkRound = 1;
+    appState.user.settings.blindChunkLoop = bp.chunkLoop;
+    persistUser();
+    if (!bp.paused) {
+      runBlindPlaybackFrom(bp.index);
+    } else {
+      renderFullscreenPlayerModal();
+      updateBlindPlayButtons();
+    }
+    if (bp.chunkLoop) {
+      const w = getBlindChunkWindow(bp.playlist.length, bp.index);
+      showToast(`已開啟 5 詞循環：第 ${w.groupIndex + 1}/${w.totalGroups} 組（#${w.start + 1}–${w.end + 1} 詞）🔄`);
+    } else {
+      showToast('已切換為全部連續播放');
+    }
+    return;
+  }
+
+  if ((act === 'fs-chunk-prev' || act === 'fs-chunk-next') && appState.blindPlayer && appState.blindPlayer.kind !== 'dialogue') {
+    const bp = appState.blindPlayer;
+    const w = getBlindChunkWindow(bp.playlist.length, bp.index);
+    if (w.totalGroups <= 1) return;
+    const nextGroup =
+      act === 'fs-chunk-next'
+        ? (w.groupIndex + 1) % w.totalGroups
+        : (w.groupIndex - 1 + w.totalGroups) % w.totalGroups;
+    const nextStart = nextGroup * BLIND_CHUNK_SIZE;
+    const nextEnd = Math.min(bp.playlist.length - 1, nextStart + BLIND_CHUNK_SIZE - 1);
+    bp.index = nextStart;
+    bp.chunkRound = 1;
+    if (!bp.paused) {
+      runBlindPlaybackFrom(nextStart);
+    } else {
+      renderFullscreenPlayerModal();
+    }
+    showToast(`已切換至第 ${nextGroup + 1}/${w.totalGroups} 組（#${nextStart + 1}–${nextEnd + 1} 詞）🔄`);
+    return;
+  }
+
+  if (act === 'fs-jump-idx' && appState.blindPlayer) {
+    const targetIdx = Number(el.dataset.idx);
+    if (Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx < appState.blindPlayer.playlist.length) {
+      appState.blindPlayer.index = targetIdx;
+      runBlindPlaybackFrom(targetIdx);
+    }
+    return;
+  }
+
   if (act === 'fs-toggle-shuffle' && appState.blindPlayer) {
     appState.user.settings.blindShuffle = !appState.user.settings.blindShuffle;
     persistUser();
@@ -4621,6 +4771,7 @@ elModalRoot.addEventListener('click', async (e) => {
       ? shuffleItems(appState.blindPlayer.rawItems)
       : [...appState.blindPlayer.rawItems];
     appState.blindPlayer.index = 0;
+    appState.blindPlayer.chunkRound = 1;
     if (!appState.blindPlayer.paused) {
       runBlindPlaybackFrom(0);
     } else {
@@ -4643,15 +4794,27 @@ elModalRoot.addEventListener('click', async (e) => {
   }
 
   if (act === 'fs-prev' && appState.blindPlayer) {
-    const prevIdx =
-      (appState.blindPlayer.index - 1 + appState.blindPlayer.playlist.length) %
-      appState.blindPlayer.playlist.length;
+    const bp = appState.blindPlayer;
+    let prevIdx;
+    if (bp.kind !== 'dialogue' && bp.chunkLoop) {
+      const w = getBlindChunkWindow(bp.playlist.length, bp.index);
+      prevIdx = bp.index <= w.start ? w.end : bp.index - 1;
+    } else {
+      prevIdx = (bp.index - 1 + bp.playlist.length) % bp.playlist.length;
+    }
     runBlindPlaybackFrom(prevIdx);
     return;
   }
 
   if (act === 'fs-next' && appState.blindPlayer) {
-    const nextIdx = (appState.blindPlayer.index + 1) % appState.blindPlayer.playlist.length;
+    const bp = appState.blindPlayer;
+    let nextIdx;
+    if (bp.kind !== 'dialogue' && bp.chunkLoop) {
+      const w = getBlindChunkWindow(bp.playlist.length, bp.index);
+      nextIdx = bp.index >= w.end ? w.start : bp.index + 1;
+    } else {
+      nextIdx = (bp.index + 1) % bp.playlist.length;
+    }
     runBlindPlaybackFrom(nextIdx);
     return;
   }
@@ -5374,7 +5537,7 @@ elMain.addEventListener('click', async (e) => {
     return;
   }
 
-  if (action === 'blind-play') {
+  if (action === 'blind-play' || action === 'blind-play-chunk') {
     const source = actionEl.dataset.source;
     let items = [];
     if (source === 'today') {
@@ -5385,7 +5548,10 @@ elMain.addEventListener('click', async (e) => {
     } else if (source === 'weak') {
       items = getFilteredWeakVocab();
     }
-    startBlindPlayback(items);
+    const wantChunk = action === 'blind-play-chunk';
+    appState.user.settings.blindChunkLoop = wantChunk;
+    persistUser();
+    startBlindPlayback(items, { chunkLoop: wantChunk });
     return;
   }
 
@@ -5581,6 +5747,18 @@ elMain.addEventListener('click', async (e) => {
     appState.user.settings.blindShuffle = !appState.user.settings.blindShuffle;
     persistUser();
     await renderSentencesTab();
+    return;
+  }
+
+  if (action === 'sentence-toggle-chunk') {
+    appState.user.settings.blindChunkLoop = !appState.user.settings.blindChunkLoop;
+    persistUser();
+    await renderSentencesTab();
+    showToast(
+      appState.user.settings.blindChunkLoop
+        ? '已開啟：🔄 每 5 詞一組循環播放'
+        : '已關閉 5 詞循環，改為全部連續播放'
+    );
     return;
   }
 
