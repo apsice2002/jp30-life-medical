@@ -4851,3 +4851,92 @@ a {
   text-decoration: none;
 }
 
+/* 單字卡精簡詞性標籤（名詞／ます動詞／い形容詞／な形容詞／醫療名詞等） */
+.pos-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  background: #F1F5F9;
+  color: #334155;
+  border: 1px solid #CBD5E1;
+}
+
+.pos-mini-tag.pos-verb_masu {
+  background: #E0F2FE;
+  color: #0369A1;
+  border-color: #BAE6FD;
+}
+
+.pos-mini-tag.pos-adj_i {
+  background: #FCE7F3;
+  color: #BE185D;
+  border-color: #FBCFE8;
+}
+
+.pos-mini-tag.pos-adj_na {
+  background: #FFEDD5;
+  color: #C2410C;
+  border-color: #FED7AA;
+}
+
+.pos-mini-tag.pos-greeting {
+  background: #F3E8FF;
+  color: #7E22CE;
+  border-color: #E9D5FF;
+}
+
+.pos-mini-tag.pos-question {
+  background: #FEF3C7;
+  color: #B45309;
+  border-color: #FDE68A;
+}
+
+.pos-mini-tag.pos-place,
+.pos-mini-tag.pos-medical_noun {
+  background: #CCFBF1;
+  color: #0F766E;
+  border-color: #99F6E4;
+}
+
+.pos-mini-tag.pos-time {
+  background: #DBEAFE;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
+}
+
+.pos-mini-tag.pos-shop_food {
+  background: #DCFCE7;
+  color: #15803D;
+  border-color: #BBF7D0;
+}
+
+.fs-pos-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #E2E8F0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.fs-chunk-round-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(20, 184, 166, 0.28);
+  color: #99F6E4;
+  border: 1px solid rgba(94, 234, 212, 0.5);
+  cursor: pointer;
+}
+
+.fs-chunk-round-btn:active {
+  transform: scale(0.95);
+}
+
+

@@ -193,19 +193,19 @@ export function classifyVocab(v) {
   const isMed = v?.track === 'medical';
 
   if (GREETING_KEYWORDS.some((kw) => kana.includes(kw)) || /[。？！?]$/.test(kana) || kana.includes('、')) {
-    return { type: 'greeting', label: '挨拶／實戰慣用句', badgeColor: '#7C3AED' };
+    return { type: 'greeting', label: '挨拶／實戰慣用句', shortLabel: '慣用句', badgeColor: '#7C3AED' };
   }
 
   if (QUESTION_WORDS.has(kana) || /^(なに|なん|どこ|いつ|だれ|いくら|いくつ|どう)/.test(kana)) {
-    return { type: 'question', label: '疑問詞', badgeColor: '#D97706' };
+    return { type: 'question', label: '疑問詞', shortLabel: '疑問詞', badgeColor: '#D97706' };
   }
 
   if (kana.endsWith('ます') && kana.length >= 3) {
-    return { type: 'verb_masu', label: 'ます形動詞', badgeColor: '#0284C7' };
+    return { type: 'verb_masu', label: 'ます形動詞', shortLabel: 'ます動詞', badgeColor: '#0284C7' };
   }
 
   if (NA_ADJECTIVES.has(kana) || (kana.endsWith('な') && meaning.includes('的'))) {
-    return { type: 'adj_na', label: 'な形容詞', badgeColor: '#EA580C' };
+    return { type: 'adj_na', label: 'な形容詞', shortLabel: 'な形容詞', badgeColor: '#EA580C' };
   }
 
   const looksLikeIAdj =
@@ -222,7 +222,7 @@ export function classifyVocab(v) {
       ));
 
   if (looksLikeIAdj) {
-    return { type: 'adj_i', label: 'い形容詞', badgeColor: '#DB2777' };
+    return { type: 'adj_i', label: 'い形容詞', shortLabel: 'い形容詞', badgeColor: '#DB2777' };
   }
 
   if (
@@ -233,7 +233,12 @@ export function classifyVocab(v) {
       meaning
     )
   ) {
-    return { type: 'place', label: isMed ? '醫療場所名詞' : '生活場所名詞', badgeColor: '#0F766E' };
+    return {
+      type: 'place',
+      label: isMed ? '醫療場所名詞' : '生活場所名詞',
+      shortLabel: '場所名詞',
+      badgeColor: '#0F766E',
+    };
   }
 
   if (
@@ -241,7 +246,7 @@ export function classifyVocab(v) {
       meaning
     )
   ) {
-    return { type: 'time', label: '時間／頻率詞', badgeColor: '#2563EB' };
+    return { type: 'time', label: '時間／頻率詞', shortLabel: '時間名詞', badgeColor: '#2563EB' };
   }
 
   if (
@@ -249,14 +254,14 @@ export function classifyVocab(v) {
       meaning
     )
   ) {
-    return { type: 'shop_food', label: '飲食／購物名詞', badgeColor: '#16A34A' };
+    return { type: 'shop_food', label: '飲食／購物名詞', shortLabel: '飲食名詞', badgeColor: '#16A34A' };
   }
 
   if (isMed) {
-    return { type: 'medical_noun', label: '醫療問診名詞', badgeColor: '#0F766E' };
+    return { type: 'medical_noun', label: '醫療問診名詞', shortLabel: '醫療名詞', badgeColor: '#0F766E' };
   }
 
-  return { type: 'noun', label: '生活核心名詞', badgeColor: '#0369A1' };
+  return { type: 'noun', label: '生活核心名詞', shortLabel: '名詞', badgeColor: '#0369A1' };
 }
 
 /**

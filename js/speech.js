@@ -348,6 +348,98 @@ export async function speakText(text, options = {}) {
   return lastResult;
 }
 
+let bgKeepaliveAudio = null;
+let bgKeepaliveUrl = null;
+let ttsHeartbeatTimer = null;
+
+function createSilentWavBlobUrl() {
+  if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+  const sampleRate = 8000;
+  const numSamples = sampleRate; // 1 秒靜音 WAV
+  const buffer = new ArrayBuffer(44 + numSamples);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true); // 8-bit unsigned
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  new Uint8Array(buffer, 44).fill(128); // 8-bit PCM 靜音中點
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
+export function startBackgroundAudioAnchor() {
+  if (typeof document === 'undefined' || typeof Audio === 'undefined') return;
+  try {
+    if (!bgKeepaliveAudio) {
+      bgKeepaliveUrl = createSilentWavBlobUrl();
+      if (!bgKeepaliveUrl) return;
+      bgKeepaliveAudio = new Audio(bgKeepaliveUrl);
+      bgKeepaliveAudio.loop = true;
+      bgKeepaliveAudio.volume = 0.01;
+      bgKeepaliveAudio.setAttribute('playsinline', '');
+      bgKeepaliveAudio.setAttribute('webkit-playsinline', '');
+    }
+    const playPromise = bgKeepaliveAudio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+  } catch {
+    // 忽略瀏覽器自動播放限制
+  }
+  if (!ttsHeartbeatTimer && typeof setInterval !== 'undefined') {
+    ttsHeartbeatTimer = setInterval(() => {
+      if (isSequenceRunning && isSpeechSupported()) {
+        try {
+          if (window.speechSynthesis.paused || window.speechSynthesis.speaking) {
+            window.speechSynthesis.resume();
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }, 9000);
+  }
+}
+
+export function stopBackgroundAudioAnchor() {
+  if (ttsHeartbeatTimer) {
+    clearInterval(ttsHeartbeatTimer);
+    ttsHeartbeatTimer = null;
+  }
+  if (bgKeepaliveAudio) {
+    try {
+      bgKeepaliveAudio.pause();
+      bgKeepaliveAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function resumeSpeechIfPaused() {
+  if (!isSpeechSupported()) return;
+  try {
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function stopSpeech() {
   sequenceToken++;
   isSequenceRunning = false;
@@ -355,6 +447,7 @@ export function stopSpeech() {
     clearTimeout(sequenceTimer);
     sequenceTimer = null;
   }
+  stopBackgroundAudioAnchor();
   safeCancel();
 }
 
@@ -523,6 +616,10 @@ export async function playVocabSequence(items, options = {}) {
     rangeStart = 0,
     rangeEnd = null,
     loopRange = false,
+    maxLoopRounds = 0,
+    getMaxLoopRounds = null,
+    chunkSize = 5,
+    autoAdvanceChunk = false,
     loopGapMs = 1700,
     repeats = 2,
     repeatGapMs = 650,
@@ -530,11 +627,14 @@ export async function playVocabSequence(items, options = {}) {
     onItemStart,
     onPhaseChange,
     onLoopRound,
+    onChunkAdvance,
     onComplete,
     onStop,
   } = options;
 
   const readRate = () => (typeof getRate === 'function' ? Number(getRate()) || 1.0 : Number(rate) || 1.0);
+  const readMaxRounds = () =>
+    typeof getMaxLoopRounds === 'function' ? Number(getMaxLoopRounds()) || 0 : Number(maxLoopRounds) || 0;
   const scaleGap = (baseMs) => {
     const r = readRate();
     const mult = r <= 0.7 ? 1.25 : r >= 1.2 ? 0.78 : 1.0;
@@ -550,13 +650,15 @@ export async function playVocabSequence(items, options = {}) {
 
   const myToken = ++sequenceToken;
   isSequenceRunning = true;
-  const safeRangeStart = Math.max(0, Math.min(Number(rangeStart) || 0, items.length - 1));
+  startBackgroundAudioAnchor();
+
+  let curRangeStart = Math.max(0, Math.min(Number(rangeStart) || 0, items.length - 1));
   const rawEnd = rangeEnd === null || rangeEnd === undefined ? items.length - 1 : Number(rangeEnd);
-  const safeRangeEnd = Math.max(
-    safeRangeStart,
+  let curRangeEnd = Math.max(
+    curRangeStart,
     Math.min(Number.isFinite(rawEnd) ? rawEnd : items.length - 1, items.length - 1)
   );
-  let i = Math.max(safeRangeStart, Math.min(Number(startIndex) || safeRangeStart, safeRangeEnd));
+  let i = Math.max(curRangeStart, Math.min(Number(startIndex) || curRangeStart, curRangeEnd));
   let round = 1;
 
   const speakJaTimes = async (text, count, pitch, item, curIdx) => {
@@ -593,6 +695,7 @@ export async function playVocabSequence(items, options = {}) {
     const jaRes = await speakJaTimes(item.kana, jaCount, itemPitch, item, i);
     if (jaRes === 'canceled') {
       isSequenceRunning = false;
+      stopBackgroundAudioAnchor();
       if (typeof onStop === 'function') onStop();
       return;
     }
@@ -608,6 +711,7 @@ export async function playVocabSequence(items, options = {}) {
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
         isSequenceRunning = false;
+        stopBackgroundAudioAnchor();
         if (typeof onStop === 'function') onStop();
         return;
       }
@@ -623,6 +727,7 @@ export async function playVocabSequence(items, options = {}) {
       if (myToken !== sequenceToken) break;
       if (!resEx.ok && resEx.reason === 'canceled') {
         isSequenceRunning = false;
+        stopBackgroundAudioAnchor();
         if (typeof onStop === 'function') onStop();
         return;
       }
@@ -630,17 +735,34 @@ export async function playVocabSequence(items, options = {}) {
 
     if (myToken !== sequenceToken) break;
 
-    if (i < safeRangeEnd) {
+    if (i < curRangeEnd) {
       const cont = await waitMs(scaleGap(intervalMs), myToken);
       if (!cont) break;
       i++;
     } else if (loopRange) {
-      const cont = await waitMs(scaleGap(loopGapMs), myToken);
-      if (!cont) break;
-      round++;
-      i = safeRangeStart;
-      if (typeof onLoopRound === 'function') {
-        onLoopRound(round);
+      const limit = readMaxRounds();
+      if (limit > 0 && round >= limit) {
+        if (autoAdvanceChunk && curRangeEnd < items.length - 1) {
+          const cont = await waitMs(scaleGap(loopGapMs), myToken);
+          if (!cont) break;
+          curRangeStart = curRangeEnd + 1;
+          curRangeEnd = Math.min(items.length - 1, curRangeStart + Math.max(1, Number(chunkSize) || 5) - 1);
+          round = 1;
+          i = curRangeStart;
+          if (typeof onChunkAdvance === 'function') {
+            onChunkAdvance({ rangeStart: curRangeStart, rangeEnd: curRangeEnd, round });
+          }
+        } else {
+          break;
+        }
+      } else {
+        const cont = await waitMs(scaleGap(loopGapMs), myToken);
+        if (!cont) break;
+        round++;
+        i = curRangeStart;
+        if (typeof onLoopRound === 'function') {
+          onLoopRound(round);
+        }
       }
     } else {
       break;
@@ -649,6 +771,9 @@ export async function playVocabSequence(items, options = {}) {
 
   const finishedNormally = myToken === sequenceToken;
   isSequenceRunning = false;
+  if (finishedNormally) {
+    stopBackgroundAudioAnchor();
+  }
 
   if (finishedNormally) {
     if (typeof onComplete === 'function') onComplete();
