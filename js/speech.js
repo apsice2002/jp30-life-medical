@@ -244,7 +244,7 @@ function resolveEffectiveRate(logicalRate, lang = 'ja') {
   return 1.0;
 }
 
-function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1800, pitch = 1.0) {
+function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1600, pitch = 1.0) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
@@ -272,6 +272,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1800, pitch = 1.0
     let settled = false;
     let watchdog = null;
     let endWatchdog = null;
+    let endPollTimer = null;
 
     const cleanup = () => {
       if (watchdog) {
@@ -281,6 +282,10 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1800, pitch = 1.0
       if (endWatchdog) {
         clearTimeout(endWatchdog);
         endWatchdog = null;
+      }
+      if (endPollTimer) {
+        clearInterval(endPollTimer);
+        endPollTimer = null;
       }
       activeUtterances.delete(utterance);
     };
@@ -304,13 +309,22 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1800, pitch = 1.0
         clearTimeout(watchdog);
         watchdog = null;
       }
-      // 防呆：若 iOS Safari / Chrome 漏發 onend，超過預估時間自動放行，避免連播永遠卡死
+      const startedAt = Date.now();
+      // 輪詢 speaking/pending：若瀏覽器講完短詞卻漏發 onend，150ms 內立即放行切換中文／下一句
+      endPollTimer = setInterval(() => {
+        if (settled) return;
+        if (Date.now() - startedAt >= 300 && !synth.speaking && !synth.pending) {
+          finish({ ok: true, voice, voiceLabel, reason: 'speaking_idle' });
+        }
+      }, 150);
+      // 硬上限防卡死：若真的卡在 speaking=true，主動 cancel 清空佇列後放行下一句
       const maxEndMs = Math.max(
-        5500,
-        Math.min(20000, Math.round((preparedText.length * 420) / Math.max(0.5, effectiveRate)) + 3000)
+        3200,
+        Math.min(16000, Math.round((preparedText.length * 360) / Math.max(0.5, effectiveRate)) + 2000)
       );
       endWatchdog = setTimeout(() => {
         if (!settled) {
+          safeCancel();
           finish({ ok: true, voice, voiceLabel, reason: 'end_fallback' });
         }
       }, maxEndMs);
@@ -365,8 +379,8 @@ export async function speakText(text, options = {}) {
   const candidates = resolveVoiceCandidates(voiceURI);
   if (typeof onStart === 'function') onStart();
 
-  // 兼顧車用藍牙切換緩衝與壞語音快速備援切換
-  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 2400 : 1800);
+  // 壞語音／卡住語音快速備援切換
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 1800 : 1600);
   const maxAttempts = Math.min(candidates.length, 3);
   let lastResult = { ok: false, reason: 'no_voice' };
 
@@ -441,6 +455,30 @@ function createSilentWavBlobUrl() {
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
+function syncBackgroundKeepaliveForVisibility() {
+  if (!bgKeepaliveAudio) return;
+  const webkitForeground =
+    isWebKitEngine() && typeof document !== 'undefined' && document.visibilityState === 'visible';
+  if (webkitForeground) {
+    if (!bgKeepaliveAudio.paused) {
+      try {
+        bgKeepaliveAudio.pause();
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
+  if (isSequenceRunning && bgKeepaliveAudio.paused) {
+    try {
+      const p = bgKeepaliveAudio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function startBackgroundAudioAnchor() {
   if (typeof document === 'undefined' || typeof Audio === 'undefined') return;
   try {
@@ -453,26 +491,15 @@ export function startBackgroundAudioAnchor() {
       bgKeepaliveAudio.setAttribute('playsinline', '');
       bgKeepaliveAudio.setAttribute('webkit-playsinline', '');
     }
-    const playPromise = bgKeepaliveAudio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {});
-    }
+    syncBackgroundKeepaliveForVisibility();
   } catch {
     // 忽略瀏覽器自動播放限制
   }
   if (!ttsHeartbeatTimer && typeof setInterval !== 'undefined') {
     ttsHeartbeatTimer = setInterval(() => {
       if (!isSequenceRunning) return;
-      // 1. 若導航或系統提示音短暫打斷了藍牙保活音軌，自動重新拉起 A2DP 通道
-      if (bgKeepaliveAudio && bgKeepaliveAudio.paused) {
-        try {
-          const p = bgKeepaliveAudio.play();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch {
-          // ignore
-        }
-      }
-      // 2. 僅在 speechSynthesis 真的處於 paused 狀態時才呼叫 resume()（避免對正常 speaking 呼叫 resume 造成車機藍牙瞬斷 2~3 秒）
+      syncBackgroundKeepaliveForVisibility();
+      // 僅在 speechSynthesis 真的處於 paused 狀態時才呼叫 resume()
       if (isSpeechSupported()) {
         try {
           if (window.speechSynthesis.paused) {
@@ -482,7 +509,7 @@ export function startBackgroundAudioAnchor() {
           // ignore
         }
       }
-    }, 5000);
+    }, 4000);
   }
 }
 
@@ -502,14 +529,7 @@ export function stopBackgroundAudioAnchor() {
 }
 
 export function resumeSpeechIfPaused() {
-  if (isSequenceRunning && bgKeepaliveAudio && bgKeepaliveAudio.paused) {
-    try {
-      const p = bgKeepaliveAudio.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch {
-      // ignore
-    }
-  }
+  syncBackgroundKeepaliveForVisibility();
   if (!isSpeechSupported()) return;
   try {
     if (window.speechSynthesis.paused) {
@@ -591,9 +611,16 @@ function getChineseVoiceCandidates() {
       candidates.push(cached);
     }
   }
-  if (zh[0] && !candidates.includes(zh[0])) candidates.push(zh[0]);
-  if (!candidates.includes(null)) candidates.push(null); // 系統預設 zh-TW 備援
-  if (zh[1] && !candidates.includes(zh[1])) candidates.push(zh[1]);
+  if (isWebKitEngine()) {
+    // iOS WebKit 從日文切換中文時，優先使用系統預設 zh-TW（voice=null）切換最快
+    if (!candidates.includes(null)) candidates.push(null);
+    if (zh[0] && !candidates.includes(zh[0])) candidates.push(zh[0]);
+    if (zh[1] && !candidates.includes(zh[1])) candidates.push(zh[1]);
+  } else {
+    if (zh[0] && !candidates.includes(zh[0])) candidates.push(zh[0]);
+    if (!candidates.includes(null)) candidates.push(null); // 系統預設 zh-TW 備援
+    if (zh[1] && !candidates.includes(zh[1])) candidates.push(zh[1]);
+  }
   return candidates;
 }
 
@@ -604,7 +631,7 @@ function prepareChineseForSpeech(rawText) {
     .trim();
 }
 
-function speakChineseOnce(text, rate, voice, timeoutMs = 1800) {
+function speakChineseOnce(text, rate, voice, timeoutMs = 1600) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
@@ -625,6 +652,7 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1800) {
     let settled = false;
     let watchdog = null;
     let endWatchdog = null;
+    let endPollTimer = null;
 
     const finish = (result) => {
       if (settled) return;
@@ -637,6 +665,10 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1800) {
         clearTimeout(endWatchdog);
         endWatchdog = null;
       }
+      if (endPollTimer) {
+        clearInterval(endPollTimer);
+        endPollTimer = null;
+      }
       activeUtterances.delete(utterance);
       resolve(result);
     };
@@ -647,12 +679,20 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1800) {
         clearTimeout(watchdog);
         watchdog = null;
       }
+      const startedAt = Date.now();
+      endPollTimer = setInterval(() => {
+        if (settled) return;
+        if (Date.now() - startedAt >= 300 && !synth.speaking && !synth.pending) {
+          finish({ ok: true, reason: 'speaking_idle' });
+        }
+      }, 150);
       const maxEndMs = Math.max(
-        5500,
-        Math.min(20000, Math.round((preparedText.length * 420) / Math.max(0.5, effectiveRate)) + 3000)
+        3200,
+        Math.min(16000, Math.round((preparedText.length * 360) / Math.max(0.5, effectiveRate)) + 2000)
       );
       endWatchdog = setTimeout(() => {
         if (!settled) {
+          safeCancel();
           finish({ ok: true, reason: 'end_fallback' });
         }
       }, maxEndMs);
@@ -689,7 +729,7 @@ export async function speakChineseText(text, options = {}) {
     if (didCancel) await delay(50);
   }
 
-  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 2400 : 1800);
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 1800 : 1600);
   const candidates = getChineseVoiceCandidates();
   let lastResult = { ok: false, reason: 'no_voice' };
   for (let i = 0; i < Math.min(candidates.length, 3); i++) {
@@ -849,12 +889,12 @@ export async function playVocabSequence(items, options = {}) {
 
     // 2. 朗讀中文（音量已調降 50%）
     if (needsZh && itemZh) {
-      const contMid = await waitMs(scaleGap(500), myToken);
+      const contMid = await waitMs(scaleGap(250), myToken);
       if (!contMid) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, jaCount + 1);
       const resZh = await speakWithCancelRetry(() =>
-        speakChineseText(itemZh, { rate: readRate(), skipCancel: true })
+        speakChineseText(itemZh, { rate: readRate() })
       );
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
@@ -867,12 +907,12 @@ export async function playVocabSequence(items, options = {}) {
 
     // 3. 朗讀簡單日文例句
     if (needsEx) {
-      const contEx = await waitMs(scaleGap(550), myToken);
+      const contEx = await waitMs(scaleGap(350), myToken);
       if (!contEx) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('ex', item, i, items.length, jaCount + 2);
       const resEx = await speakWithCancelRetry(() =>
-        speakText(itemExample, { rate: readRate(), voiceURI, pitch: 1.0, skipCancel: true })
+        speakText(itemExample, { rate: readRate(), voiceURI, pitch: 1.0 })
       );
       if (myToken !== sequenceToken) break;
       if (!resEx.ok && resEx.reason === 'canceled') {
