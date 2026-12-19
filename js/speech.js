@@ -147,28 +147,40 @@ export function initVoices(onVoicesReady) {
   setTimeout(refresh, 400);
 }
 
+let lastGoodJaState = { preferredURI: null, hasValue: false, voice: null };
+let lastGoodZhState = { hasValue: false, voice: null };
+
 function resolveVoiceCandidates(preferredURI) {
   const voices = getJapaneseVoices();
   const candidates = [];
 
+  if (lastGoodJaState.hasValue && lastGoodJaState.preferredURI === preferredURI) {
+    const cached = lastGoodJaState.voice;
+    if (cached === null || voices.includes(cached)) {
+      candidates.push(cached);
+    }
+  }
+
   if (preferredURI === SYSTEM_DEFAULT_VOICE_URI) {
-    candidates.push(null);
-    if (voices[0]) candidates.push(voices[0]);
-    if (voices[1]) candidates.push(voices[1]);
+    if (!candidates.includes(null)) candidates.push(null);
+    if (voices[0] && !candidates.includes(voices[0])) candidates.push(voices[0]);
+    if (voices[1] && !candidates.includes(voices[1])) candidates.push(voices[1]);
     return candidates;
   }
 
   if (preferredURI) {
     const manual = voices.find((v) => v.voiceURI === preferredURI);
-    if (manual) candidates.push(manual);
+    if (manual && !candidates.includes(manual)) candidates.push(manual);
   }
 
   if (voices[0] && !candidates.includes(voices[0])) {
     candidates.push(voices[0]);
   }
 
-  // 把「系統預設 ja-JP（不指定 voice）」放在第 2 順位，確保在 3 次嘗試內一定會試到
-  candidates.push(null);
+  // 把「系統預設 ja-JP（不指定 voice）」放在前段順位，確保在 3 次嘗試內一定會試到
+  if (!candidates.includes(null)) {
+    candidates.push(null);
+  }
 
   for (const v of voices) {
     if (!candidates.includes(v)) {
@@ -315,7 +327,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
 }
 
 export async function speakText(text, options = {}) {
-  const { rate = 1.0, voiceURI = '', pitch = 1.0, onStart, onEnd } = options;
+  const { rate = 1.0, voiceURI = '', pitch = 1.0, timeoutMs = null, onStart, onEnd } = options;
   if (!text || !isSpeechSupported()) {
     return { ok: false, reason: 'unsupported' };
   }
@@ -329,7 +341,8 @@ export async function speakText(text, options = {}) {
   const candidates = resolveVoiceCandidates(voiceURI);
   if (typeof onStart === 'function') onStart();
 
-  // 最多嘗試 3 個候選語音（必含系統預設 ja-JP）
+  // 車用藍牙 A2DP 緩衝與日／中引擎切換延遲較高，連播時放寬至 3200ms 避免誤砍正在啟動的單字
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 3200 : 2200);
   const maxAttempts = Math.min(candidates.length, 3);
   let lastResult = { ok: false, reason: 'no_voice' };
 
@@ -337,10 +350,18 @@ export async function speakText(text, options = {}) {
     if (i > 0) {
       await delay(60);
     }
-    const res = await speakOnceWithCandidate(text, rate, candidates[i], 1500, pitch);
+    const candidateVoice = candidates[i];
+    const res = await speakOnceWithCandidate(text, rate, candidateVoice, effectiveTimeout, pitch);
     lastResult = res;
-    if (res.ok || res.reason === 'canceled') {
+    if (res.ok) {
+      lastGoodJaState = { preferredURI: voiceURI, hasValue: true, voice: candidateVoice };
       break;
+    }
+    if (res.reason === 'canceled') {
+      break;
+    }
+    if (lastGoodJaState.hasValue && lastGoodJaState.voice === candidateVoice) {
+      lastGoodJaState = { preferredURI: null, hasValue: false, voice: null };
     }
   }
 
@@ -352,31 +373,45 @@ let bgKeepaliveAudio = null;
 let bgKeepaliveUrl = null;
 let ttsHeartbeatTimer = null;
 
+/**
+ * 產生 16-bit PCM 極微弱非零暖底音訊（約 -64 dBFS，搭配 volume 0.25 約 -76 dBFS）
+ * - 人耳在車內完全聽不見，且頭尾零交越無縫循環不爆音
+ * - 避免「純數位 0 靜音」觸發汽車藍牙音響／擴大機的 Silence Gate 自動休眠吃掉每句前 2～3 秒
+ */
 function createSilentWavBlobUrl() {
   if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return null;
   }
-  const sampleRate = 8000;
-  const numSamples = sampleRate; // 1 秒靜音 WAV
-  const buffer = new ArrayBuffer(44 + numSamples);
+  const sampleRate = 16000;
+  const durationSec = 2;
+  const numSamples = sampleRate * durationSec;
+  const dataBytes = numSamples * 2; // 16-bit signed PCM
+  const buffer = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buffer);
   const writeStr = (offset, str) => {
     for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
   };
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + numSamples, true);
+  view.setUint32(4, 36 + dataBytes, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true); // PCM
   view.setUint16(22, 1, true); // Mono
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate, true);
-  view.setUint16(32, 1, true);
-  view.setUint16(34, 8, true); // 8-bit unsigned
+  view.setUint32(28, sampleRate * 2, true); // byteRate
+  view.setUint16(32, 2, true); // blockAlign
+  view.setUint16(34, 16, true); // 16-bit signed
   writeStr(36, 'data');
-  view.setUint32(40, numSamples, true);
-  new Uint8Array(buffer, 44).fill(128); // 8-bit PCM 靜音中點
+  view.setUint32(40, dataBytes, true);
+
+  // 28 Hz 超低頻平滑正弦波（2 秒整數週期無縫接軌，振幅 ±20 / 32767 ≈ -64.3 dBFS）＋ ±1 LSB 微抖動防數位靜音偵測
+  const twoPiF = (2 * Math.PI * 28) / sampleRate;
+  for (let n = 0; n < numSamples; n++) {
+    const dither = (n & 1) === 0 ? 1 : -1;
+    const sample = Math.round(Math.sin(n * twoPiF) * 20) + dither;
+    view.setInt16(44 + n * 2, sample, true);
+  }
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
@@ -388,7 +423,7 @@ export function startBackgroundAudioAnchor() {
       if (!bgKeepaliveUrl) return;
       bgKeepaliveAudio = new Audio(bgKeepaliveUrl);
       bgKeepaliveAudio.loop = true;
-      bgKeepaliveAudio.volume = 0.01;
+      bgKeepaliveAudio.volume = 0.25;
       bgKeepaliveAudio.setAttribute('playsinline', '');
       bgKeepaliveAudio.setAttribute('webkit-playsinline', '');
     }
@@ -401,16 +436,27 @@ export function startBackgroundAudioAnchor() {
   }
   if (!ttsHeartbeatTimer && typeof setInterval !== 'undefined') {
     ttsHeartbeatTimer = setInterval(() => {
-      if (isSequenceRunning && isSpeechSupported()) {
+      if (!isSequenceRunning) return;
+      // 1. 若導航或系統提示音短暫打斷了藍牙保活音軌，自動重新拉起 A2DP 通道
+      if (bgKeepaliveAudio && bgKeepaliveAudio.paused) {
         try {
-          if (window.speechSynthesis.paused || window.speechSynthesis.speaking) {
+          const p = bgKeepaliveAudio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+      // 2. 僅在 speechSynthesis 真的處於 paused 狀態時才呼叫 resume()（避免對正常 speaking 呼叫 resume 造成車機藍牙瞬斷 2~3 秒）
+      if (isSpeechSupported()) {
+        try {
+          if (window.speechSynthesis.paused) {
             window.speechSynthesis.resume();
           }
         } catch {
           // ignore
         }
       }
-    }, 9000);
+    }, 5000);
   }
 }
 
@@ -430,6 +476,14 @@ export function stopBackgroundAudioAnchor() {
 }
 
 export function resumeSpeechIfPaused() {
+  if (isSequenceRunning && bgKeepaliveAudio && bgKeepaliveAudio.paused) {
+    try {
+      const p = bgKeepaliveAudio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
   if (!isSpeechSupported()) return;
   try {
     if (window.speechSynthesis.paused) {
@@ -505,9 +559,15 @@ function getChineseVoiceCandidates() {
     .map((item) => item.voice);
 
   const candidates = [];
-  if (zh[0]) candidates.push(zh[0]);
-  candidates.push(null); // 系統預設 zh-TW 備援
-  if (zh[1]) candidates.push(zh[1]);
+  if (lastGoodZhState.hasValue) {
+    const cached = lastGoodZhState.voice;
+    if (cached === null || zh.includes(cached)) {
+      candidates.push(cached);
+    }
+  }
+  if (zh[0] && !candidates.includes(zh[0])) candidates.push(zh[0]);
+  if (!candidates.includes(null)) candidates.push(null); // 系統預設 zh-TW 備援
+  if (zh[1] && !candidates.includes(zh[1])) candidates.push(zh[1]);
   return candidates;
 }
 
@@ -518,7 +578,7 @@ function prepareChineseForSpeech(rawText) {
     .trim();
 }
 
-function speakChineseOnce(text, rate, voice, timeoutMs = 1500) {
+function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
@@ -578,20 +638,29 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 1500) {
 }
 
 export async function speakChineseText(text, options = {}) {
-  const { rate = 1.0 } = options;
+  const { rate = 1.0, timeoutMs = null } = options;
   if (!text || !isSpeechSupported()) {
     return { ok: false, reason: 'unsupported' };
   }
   const didCancel = safeCancel();
   if (didCancel) await delay(60);
 
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 3200 : 2200);
   const candidates = getChineseVoiceCandidates();
   let lastResult = { ok: false, reason: 'no_voice' };
   for (let i = 0; i < Math.min(candidates.length, 3); i++) {
     if (i > 0) await delay(60);
-    const res = await speakChineseOnce(text, rate, candidates[i], 1500);
+    const candidateVoice = candidates[i];
+    const res = await speakChineseOnce(text, rate, candidateVoice, effectiveTimeout);
     lastResult = res;
-    if (res.ok || res.reason === 'canceled') break;
+    if (res.ok) {
+      lastGoodZhState = { hasValue: true, voice: candidateVoice };
+      break;
+    }
+    if (res.reason === 'canceled') break;
+    if (lastGoodZhState.hasValue && lastGoodZhState.voice === candidateVoice) {
+      lastGoodZhState = { hasValue: false, voice: null };
+    }
   }
   return lastResult;
 }
