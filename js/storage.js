@@ -20,7 +20,8 @@ export function getDefaultState() {
     completedDays: [],
     weakVocabIds: [],
     weakPatternIds: [],
-    weakProgress: {}, // { [vocabId]: 0..2 }
+    weakLevels: {}, // { [vocabId]: 1 (🟠很不熟) | 2 (🔴非常不熟) }
+    weakProgress: {}, // { [vocabId]: 0..1 (目前記憶盒連對進度，滿 2 自動降級或畢業) }
     xp: 0,
     coins: 350, // 動森小鎮日幣（円）
     streak: {
@@ -126,6 +127,15 @@ function sanitizeDailyTasks(rawTasks) {
   return out;
 }
 
+function sanitizeWeakLevels(rawLevels, weakVocabIds) {
+  const out = {};
+  const src = rawLevels && typeof rawLevels === 'object' ? rawLevels : {};
+  for (const id of weakVocabIds) {
+    out[id] = Number(src[id]) === 2 ? 2 : 1;
+  }
+  return out;
+}
+
 function sanitizeWeakProgress(rawProg, weakVocabIds) {
   const out = {};
   if (!rawProg || typeof rawProg !== 'object') return out;
@@ -133,8 +143,9 @@ function sanitizeWeakProgress(rawProg, weakVocabIds) {
   for (const [id, count] of Object.entries(rawProg)) {
     if (!validSet.has(id)) continue;
     const n = Number(count);
-    if (Number.isFinite(n) && n >= 0 && n <= 2) {
-      out[id] = Math.floor(n);
+    if (Number.isFinite(n) && n >= 0) {
+      // 記憶盒每階 2 點晉升（向下相容舊版 2/3 進度：保留為 1/2，同樣剩 1 次答對即畢業）
+      out[id] = Math.min(1, Math.floor(n));
     }
   }
   return out;
@@ -356,6 +367,7 @@ function sanitizeState(raw) {
     completedDays,
     weakVocabIds,
     weakPatternIds,
+    weakLevels: sanitizeWeakLevels(raw.weakLevels, weakVocabIds),
     weakProgress: sanitizeWeakProgress(raw.weakProgress, weakVocabIds),
     xp,
     coins,

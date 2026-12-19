@@ -101,6 +101,7 @@ const appState = {
   vocabFilterTrack: 'all', // 'all' | 'life' | 'medical'
   vocabSearch: '',
   weakFilterTrack: 'all', // 'all' | 'life' | 'medical'
+  weakFilterTier: 'all', // 'all' | 'very' (🔴非常不熟) | 'some' (🟠很不熟)
   expandedVocabIds: new Set(),
   playingVocabId: null,
   availableVoices: [],
@@ -136,8 +137,9 @@ const appState = {
   sessionPlayedMed: new Set(),
 
   // Modal 狀態
-  activeModal: null, // null | 'bag' | 'creator' | 'shop' | 'dex' | 'quiz' | 'chest' | 'print' | 'fullscreen-player' | 'vocab-extend'
+  activeModal: null, // null | 'bag' | 'creator' | 'shop' | 'dex' | 'quiz' | 'chest' | 'print' | 'fullscreen-player' | 'vocab-extend' | 'triage'
   extendVocabId: null,
+  triageModal: null,
   quiz: null,
   chestReward: null, // { reward, opened }
   printModal: null,
@@ -271,35 +273,146 @@ function getAllLoadedGrammarQuizzes() {
   return list;
 }
 
+function ensureWeakMaps() {
+  if (!appState.user.weakLevels || typeof appState.user.weakLevels !== 'object') {
+    appState.user.weakLevels = {};
+  }
+  if (!appState.user.weakProgress || typeof appState.user.weakProgress !== 'object') {
+    appState.user.weakProgress = {};
+  }
+}
+
+function getWeakLevel(id) {
+  if (!id || !appState.user.weakVocabIds.includes(id)) return 0;
+  return Number(appState.user.weakLevels?.[id]) === 2 ? 2 : 1;
+}
+
 function isWeakVocab(id) {
-  return appState.user.weakVocabIds.includes(id);
+  return getWeakLevel(id) > 0;
 }
 
 function isWeakPattern(id) {
   return appState.user.weakPatternIds.includes(id);
 }
 
-function addWeakVocabAuto(id) {
-  if (!appState.user.weakVocabIds.includes(id)) {
-    appState.user.weakVocabIds.unshift(id);
-    appState.user.weakProgress[id] = 0;
+function setWeakVocabLevel(id, level, { silent = false } = {}) {
+  if (!id) return;
+  ensureWeakMaps();
+  const list = appState.user.weakVocabIds;
+  const idx = list.indexOf(id);
+
+  if (!level || level <= 0) {
+    if (idx >= 0) list.splice(idx, 1);
+    delete appState.user.weakLevels[id];
+    delete appState.user.weakProgress[id];
     persistUser();
+    if (!silent) showToast('已標為已會（移出弱點池）🟢');
+    return;
+  }
+
+  const targetLv = level === 2 ? 2 : 1;
+  if (idx < 0) {
+    list.unshift(id);
+  }
+  if (appState.user.weakLevels[id] !== targetLv) {
+    appState.user.weakLevels[id] = targetLv;
+    appState.user.weakProgress[id] = 0;
+  } else if (appState.user.weakProgress[id] === undefined) {
+    appState.user.weakProgress[id] = 0;
+  }
+  persistUser();
+  if (!silent) {
+    showToast(targetLv === 2 ? '已加入「🔴 非常不熟」重度弱點' : '已設為「🟠 很不熟」弱點');
   }
 }
 
-function toggleWeakVocab(id) {
-  const list = appState.user.weakVocabIds;
-  const idx = list.indexOf(id);
-  if (idx >= 0) {
-    list.splice(idx, 1);
-    delete appState.user.weakProgress[id];
-    showToast('已移出弱點池');
-  } else {
-    list.unshift(id);
-    appState.user.weakProgress[id] = 0;
-    showToast('已加入紅燈弱點池 🚩');
+function addWeakVocabAuto(id) {
+  if (!id) return;
+  ensureWeakMaps();
+  const cur = getWeakLevel(id);
+  if (cur === 0) {
+    setWeakVocabLevel(id, 1, { silent: true });
+    return 1;
   }
+  if (cur === 1) {
+    // 原本已在「很不熟」又答錯，自動升級為「🔴 非常不熟」加強保護
+    appState.user.weakLevels[id] = 2;
+    appState.user.weakProgress[id] = 0;
+    persistUser();
+    return 2;
+  }
+  appState.user.weakProgress[id] = 0;
   persistUser();
+  return 2;
+}
+
+function toggleWeakVocab(id) {
+  const cur = getWeakLevel(id);
+  if (cur > 0) {
+    setWeakVocabLevel(id, 0);
+  } else {
+    // 手動點選陌生單字時預設加入「🔴 非常不熟」（也可一鍵切為 🟠 很不熟）
+    setWeakVocabLevel(id, 2);
+  }
+}
+
+function switchWeakTier(id) {
+  const cur = getWeakLevel(id);
+  if (cur === 2) {
+    setWeakVocabLevel(id, 1);
+  } else {
+    setWeakVocabLevel(id, 2);
+  }
+}
+
+function cycleWeakVocabThreeWay(id) {
+  const cur = getWeakLevel(id);
+  if (cur === 0) setWeakVocabLevel(id, 2);
+  else if (cur === 2) setWeakVocabLevel(id, 1);
+  else setWeakVocabLevel(id, 0);
+}
+
+/**
+ * 記憶盒（Leitner Box）自動晉升邏輯：
+ * - 🔴 非常不熟 (Lv.2)：答對 2 次 ➔ 自動降級為 🟠 很不熟 (Lv.1, 進度歸 0, +5 XP)
+ * - 🟠 很不熟 (Lv.1)：答對 2 次 ➔ 🟢 完全掌握移出弱點池 (+15 XP)
+ */
+function advanceWeakWordProgress(id, { rewardCoins = false } = {}) {
+  ensureWeakMaps();
+  const cur = getWeakLevel(id);
+  if (cur === 0) {
+    return { status: 'none', level: 0, progress: 0, xpGain: 0, coinGain: 0 };
+  }
+
+  const nextHits = (appState.user.weakProgress[id] || 0) + 1;
+  if (cur === 2) {
+    if (nextHits >= 2) {
+      appState.user.weakLevels[id] = 1;
+      appState.user.weakProgress[id] = 0;
+      const xpGain = 5;
+      const coinGain = rewardCoins ? 15 : 0;
+      appState.user.xp += xpGain;
+      if (coinGain > 0) appState.user.coins = (appState.user.coins || 0) + coinGain;
+      return { status: 'demoted', level: 1, progress: 0, xpGain, coinGain };
+    }
+    appState.user.weakProgress[id] = nextHits;
+    return { status: 'hit', level: 2, progress: nextHits, xpGain: 0, coinGain: 0 };
+  }
+
+  if (nextHits >= 2) {
+    const idx = appState.user.weakVocabIds.indexOf(id);
+    if (idx >= 0) appState.user.weakVocabIds.splice(idx, 1);
+    delete appState.user.weakLevels[id];
+    delete appState.user.weakProgress[id];
+    const xpGain = 15;
+    const coinGain = rewardCoins ? 40 : 0;
+    appState.user.xp += xpGain;
+    if (coinGain > 0) appState.user.coins = (appState.user.coins || 0) + coinGain;
+    return { status: 'mastered', level: 0, progress: 2, xpGain, coinGain };
+  }
+
+  appState.user.weakProgress[id] = nextHits;
+  return { status: 'hit', level: 1, progress: nextHits, xpGain: 0, coinGain: 0 };
 }
 
 function toggleWeakPattern(id) {
@@ -691,7 +804,8 @@ function renderFullscreenPlayerModal() {
     ? appState.user.settings.sentencePlayMode || 'ja_zh_ex'
     : appState.user.settings.blindMode || 'ja2';
   const shuffle = Boolean(appState.user.settings.blindShuffle);
-  const flagged = !isDialogue && isWeakVocab(item.id);
+  const weakLv = !isDialogue ? getWeakLevel(item.id) : 0;
+  const flagged = weakLv > 0;
   const isMed = item.track === 'medical';
   const itemPos = !isDialogue ? classifyVocab(item) : null;
   const hasKanji = showKanji && item.kanji && item.kanji !== item.kana;
@@ -711,9 +825,16 @@ function renderFullscreenPlayerModal() {
           : '🔊 正在朗讀日語發音…';
   const phaseCls = bp.paused ? '' : bp.phase === 'ex' ? 'ex' : bp.phase === 'zh' ? 'zh' : 'ja';
 
+  const weakFsPill =
+    weakLv === 2
+      ? '<span class="fs-pos-pill" style="background:rgba(225,29,72,0.35);border-color:rgba(251,113,133,0.6);color:#FFE4E6;">🔴 非常不熟</span>'
+      : weakLv === 1
+        ? '<span class="fs-pos-pill" style="background:rgba(234,88,12,0.35);border-color:rgba(251,146,60,0.6);color:#FFEDD5;">🟠 很不熟</span>'
+        : '';
+
   const topTagHtml = isDialogue
     ? `<span class="fs-track-pill medical">${escapeHtml(bp.title || '情境對話')}</span>`
-    : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isSentence ? '例句聽・' : ''}${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>${itemPos ? `<span class="fs-pos-pill">${escapeHtml(itemPos.shortLabel || itemPos.label)}</span>` : ''}`;
+    : `<span class="fs-track-pill ${isMed ? 'medical' : 'life'}">${isSentence ? '例句聽・' : ''}${isMed ? '醫療' : '生活'}${item.day ? `・Day ${item.day}` : ''}</span>${itemPos ? `<span class="fs-pos-pill">${escapeHtml(itemPos.shortLabel || itemPos.label)}</span>` : ''}${weakFsPill}`;
 
   const counterText = isChunkMode
     ? `組內 ${chunkWin.posInGroup + 1}/${chunkWin.size}・總 ${bp.index + 1}/${total}`
@@ -837,7 +958,7 @@ function renderFullscreenPlayerModal() {
           !isDialogue
             ? `
             <button type="button" class="fs-ctrl-btn" data-modal-action="fs-extend" aria-label="延伸學習此單字">✨</button>
-            <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" aria-label="${flagged ? '移出弱點池' : '加入弱點池'}">🚩</button>
+            <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" title="點擊切換：非常不熟 🔴 ➔ 很不熟 🟠 ➔ 已會移出" aria-label="切換弱點分級">${weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩'}</button>
           `
             : ''
         }
@@ -1159,19 +1280,32 @@ function updateHeaderAndBadges() {
    ========================================================================== */
 
 function renderWeakDotsHtml(vocabId) {
-  const hits = appState.user.weakProgress[vocabId] || 0;
+  const lv = getWeakLevel(vocabId);
+  if (lv === 0) return '';
+  const hits = Math.min(1, appState.user.weakProgress[vocabId] || 0);
+  const tip =
+    lv === 2
+      ? `非常不熟盒進度 ${hits}/2（滿 2 次自動降為🟠很不熟）`
+      : `很不熟盒進度 ${hits}/2（滿 2 次🟢畢業移出）`;
   return `
-    <span class="weak-dots" title="清剿進度 ${hits}/3" aria-label="弱點清剿進度 ${hits} / 3">
+    <span class="weak-dots" title="${tip}" aria-label="${tip}">
       <span class="weak-dot ${hits >= 1 ? 'filled' : ''}"></span>
       <span class="weak-dot ${hits >= 2 ? 'filled' : ''}"></span>
-      <span class="weak-dot ${hits >= 3 ? 'filled' : ''}"></span>
     </span>
   `;
 }
 
+function renderWeakTierBadgeHtml(vocabId) {
+  const lv = getWeakLevel(vocabId);
+  if (lv === 0) return '';
+  const label = lv === 2 ? '🔴 非常不熟 ⇄' : '🟠 很不熟 ⇄';
+  return `<button type="button" class="weak-tier-badge tier-${lv}" data-action="switch-weak-tier" data-id="${escapeHtml(vocabId)}" title="點擊切換：非常不熟 ⇄ 很不熟">${label}</button>`;
+}
+
 function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', showWeakDots = false } = {}) {
   const showKanji = appState.user.settings.showKanji;
-  const flagged = isWeakVocab(v.id);
+  const weakLv = getWeakLevel(v.id);
+  const flagged = weakLv > 0;
   const expanded = appState.expandedVocabIds.has(v.id);
   const playing = appState.playingVocabId === v.id;
   const isMed = v.track === 'medical';
@@ -1181,6 +1315,9 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
       ? `<span class="vocab-kanji">（${escapeHtml(v.kanji)}）</span>`
       : '';
   const exampleText = showKanji ? v.exampleJa : v.exampleKana;
+  const flagIcon = weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩';
+  const flagCls = weakLv === 2 ? 'flagged-very' : weakLv === 1 ? 'flagged' : '';
+  const flagTitle = flagged ? '點擊標為「已會了」（一鍵移出弱點池）' : '點擊標為「🔴 非常不熟」';
 
   return `
     <article class="vocab-item ${isMed ? 'medical' : 'life'} mode-${viewMode} ${expanded ? 'expanded' : ''} ${playing ? 'is-playing' : ''}" data-vocab-id="${escapeHtml(v.id)}">
@@ -1191,7 +1328,8 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
             <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
             <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
             ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
-            ${showWeakDots ? renderWeakDotsHtml(v.id) : ''}
+            ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
+            ${showWeakDots || flagged ? renderWeakDotsHtml(v.id) : ''}
           </div>
           <div class="vocab-top-line">
             <span class="vocab-kana">${escapeHtml(v.kana)}</span>
@@ -1203,7 +1341,7 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
         </div>
         <div class="vocab-actions-right">
           <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
-          <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+          <button type="button" class="icon-btn flag-btn ${flagCls}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" title="${flagTitle}" aria-label="${flagTitle}" aria-pressed="${flagged}">${flagIcon}</button>
         </div>
       </div>
       ${
@@ -2440,7 +2578,8 @@ async function renderTodayTab() {
 
   const lifeCount = dayData.vocab.filter((v) => v.track === 'life').length;
   const medCount = dayData.vocab.filter((v) => v.track === 'medical').length;
-  const weakCountToday = dayData.vocab.filter((v) => isWeakVocab(v.id)).length;
+  const veryWeakCountToday = dayData.vocab.filter((v) => getWeakLevel(v.id) === 2).length;
+  const someWeakCountToday = dayData.vocab.filter((v) => getWeakLevel(v.id) === 1).length;
 
   const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
   const activeSpeed = AI_SPEED_PRESETS[speedId] || AI_SPEED_PRESETS.ultra_slow;
@@ -2496,12 +2635,19 @@ async function renderTodayTab() {
       <div class="vocab-entry-stats">
         <span class="stat-chip life">生活 ${lifeCount} 詞</span>
         <span class="stat-chip medical">醫療 ${medCount} 詞</span>
-        ${weakCountToday > 0 ? `<span class="stat-chip weak">紅燈弱點 ${weakCountToday} 詞</span>` : ''}
+        ${veryWeakCountToday > 0 ? `<span class="stat-chip weak">🔴 非常不熟 ${veryWeakCountToday} 詞</span>` : ''}
+        ${someWeakCountToday > 0 ? `<span class="stat-chip" style="background:#FFEDD5;color:#C2410C;">🟠 很不熟 ${someWeakCountToday} 詞</span>` : ''}
       </div>
       <div class="vocab-entry-actions">
         <button type="button" class="btn btn-primary" data-action="open-today-vocab">📚 開啟今日單字表</button>
         <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="today" data-default-label="🎧 今日連續盲聽">🎧 今日連續盲聽</button>
+        <button type="button" class="btn btn-secondary vocab-triage-entry-btn" data-action="open-triage-today">⚡ 今日單字 30 秒快篩（一鍵分流：會了／很不熟／非常不熟）</button>
         <button type="button" class="btn btn-secondary vocab-chunk-entry-btn" data-action="blind-play-chunk" data-source="today" data-default-label="🔄 5 詞循環記憶盲聽（每次 5 詞反覆聽・可換組）">🔄 5 詞循環記憶盲聽（每次 5 詞反覆聽・可換組）</button>
+        ${
+          veryWeakCountToday > 0
+            ? `<button type="button" class="btn btn-secondary vocab-very-weak-entry-btn" data-action="blind-play-chunk" data-source="today-very-weak" data-default-label="🔴 只播今日「非常不熟」5 詞循環（共 ${veryWeakCountToday} 詞）">🔴 只播今日「非常不熟」5 詞循環（共 ${veryWeakCountToday} 詞）</button>`
+            : ''
+        }
       </div>
 
       <div class="battle-entry-grid">
@@ -2767,6 +2913,22 @@ async function renderVocabTab() {
 
     ${
       filtered.length > 0
+        ? `
+      <div class="vocab-triage-strip">
+        <button type="button" class="triage-strip-btn primary" data-action="open-triage-vocab">⚡ 30秒閃卡快篩</button>
+        <button type="button" class="triage-strip-btn danger" data-action="bulk-mark-very-weak" title="先把本頁全部設為非常不熟，再把已會的幾個點掉即可！">📥 全標非常不熟（再點掉會的）</button>
+        ${
+          filtered.some((v) => isWeakVocab(v.id))
+            ? `<button type="button" class="triage-strip-btn subtle" data-action="bulk-clear-page-weak" title="清除本頁單字的弱點標記">🧹 清空本頁標記</button>`
+            : ''
+        }
+      </div>
+    `
+        : ''
+    }
+
+    ${
+      filtered.length > 0
         ? `<div class="vocab-list">${filtered.map((v) => renderVocabItemHtml(v, { showDayTag, viewMode })).join('')}</div>`
         : `
       <div class="empty-state">
@@ -2848,13 +3010,36 @@ function renderMapTab() {
   `;
 }
 
-function getFilteredWeakVocab() {
+function getFilteredWeakVocab({ tierOverride = null, trackOverride = null } = {}) {
   const allVocab = getAllLoadedVocab();
   const byId = new Map(allVocab.map((v) => [v.id, v]));
-  let ordered = appState.user.weakVocabIds.map((id) => byId.get(id)).filter(Boolean);
-  if (appState.weakFilterTrack !== 'all') {
-    ordered = ordered.filter((v) => v.track === appState.weakFilterTrack);
+  const tier = tierOverride ?? (appState.weakFilterTier || 'all');
+  const track = trackOverride ?? (appState.weakFilterTrack || 'all');
+
+  let ordered = appState.user.weakVocabIds
+    .map((id, idx) => {
+      const v = byId.get(id);
+      if (!v) return null;
+      return { ...v, _weakLv: getWeakLevel(id), _weakOrder: idx };
+    })
+    .filter(Boolean);
+
+  if (tier === 'very') {
+    ordered = ordered.filter((v) => v._weakLv === 2);
+  } else if (tier === 'some') {
+    ordered = ordered.filter((v) => v._weakLv === 1);
   }
+
+  if (track !== 'all') {
+    ordered = ordered.filter((v) => v.track === track);
+  }
+
+  // 🔴 非常不熟永遠排在 🟠 很不熟前面，同級維持最近加入優先
+  ordered.sort((a, b) => {
+    if (b._weakLv !== a._weakLv) return b._weakLv - a._weakLv;
+    return a._weakOrder - b._weakOrder;
+  });
+
   return ordered;
 }
 
@@ -2865,39 +3050,53 @@ async function renderWeakTab() {
     const byId = new Map(getAllLoadedVocab().map((v) => [v.id, v]));
     return appState.user.weakVocabIds.map((id) => byId.get(id)).filter(Boolean);
   })();
+  const veryWeakCount = allWeakVocabUnfiltered.filter((v) => getWeakLevel(v.id) === 2).length;
+  const someWeakCount = allWeakVocabUnfiltered.filter((v) => getWeakLevel(v.id) === 1).length;
+  const tier = appState.weakFilterTier || 'all';
+  const scopeTag = tier === 'very' ? '「🔴非常不熟」' : tier === 'some' ? '「🟠很不熟」' : '弱點';
 
   const allPatternsById = new Map(getAllLoadedPatterns().map((p) => [p.id, p]));
   const weakPatterns = appState.user.weakPatternIds.map((id) => allPatternsById.get(id)).filter(Boolean);
 
   const speedId = appState.user.settings.aiSpeedPreset || 'ultra_slow';
-  const weakPromptText =
-    allWeakVocabUnfiltered.length > 0 ? buildWeakPoolPrompt(allWeakVocabUnfiltered, speedId) : '';
+  const promptTargetList = weakVocab.length > 0 ? weakVocab : allWeakVocabUnfiltered;
+  const weakPromptText = promptTargetList.length > 0 ? buildWeakPoolPrompt(promptTargetList, speedId) : '';
 
   elMain.innerHTML = `
     <div class="toolbar-card">
       <div class="toolbar-row">
+        <div class="pill-group" role="group" aria-label="弱點熟練度分級篩選" style="flex-wrap:wrap;">
+          <button type="button" class="filter-pill ${tier === 'all' ? 'active' : ''}" data-action="weak-tier" data-tier="all">全部 (${allWeakVocabUnfiltered.length})</button>
+          <button type="button" class="filter-pill very-weak-pill ${tier === 'very' ? 'active' : ''}" data-action="weak-tier" data-tier="very">🔴 非常不熟 (${veryWeakCount})</button>
+          <button type="button" class="filter-pill some-weak-pill ${tier === 'some' ? 'active' : ''}" data-action="weak-tier" data-tier="some">🟠 很不熟 (${someWeakCount})</button>
+        </div>
+      </div>
+      <div class="toolbar-row">
         <div class="pill-group" role="group" aria-label="弱點軌道篩選">
-          <button type="button" class="filter-pill ${appState.weakFilterTrack === 'all' ? 'active' : ''}" data-action="weak-track" data-track="all">全部 (${allWeakVocabUnfiltered.length})</button>
+          <button type="button" class="filter-pill ${appState.weakFilterTrack === 'all' ? 'active' : ''}" data-action="weak-track" data-track="all">全部軌道</button>
           <button type="button" class="filter-pill life ${appState.weakFilterTrack === 'life' ? 'active' : ''}" data-action="weak-track" data-track="life">生活</button>
           <button type="button" class="filter-pill medical ${appState.weakFilterTrack === 'medical' ? 'active' : ''}" data-action="weak-track" data-track="medical">醫療</button>
         </div>
       </div>
+      <div class="leitner-rule-banner">
+        📦 <strong>記憶盒自動晉升：</strong>🔴 非常不熟答對 <strong>2 次</strong> ➔ 自動降為 🟠 很不熟；再答對 <strong>2 次</strong> ➔ 🟢 完全掌握移出！
+      </div>
       <div class="toolbar-row" style="flex-direction:column;align-items:stretch;">
-        <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 弱點復仇打怪戰（答對 3 次消滅紅燈＋收服怪物）</button>
-        <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞）</button>
+        <button type="button" class="btn btn-primary btn-block" data-action="start-weak-purge">⚔️ 專攻${scopeTag}打怪戰（共 ${weakVocab.length} 詞｜答對自動降級／畢業）</button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="open-print-weak">🖨️ 印成 A4 單字表（16 詞｜優先印非常不熟）</button>
         <div class="weak-blind-row">
-          <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="weak" data-default-label="🎧 全部連續盲聽">🎧 全部連續盲聽</button>
-          <button type="button" class="btn btn-secondary chunk-btn-soft" data-action="blind-play-chunk" data-source="weak" data-default-label="🔄 5 詞循環盲聽">🔄 5 詞循環盲聽</button>
+          <button type="button" class="btn btn-secondary" data-action="blind-play" data-source="weak" data-default-label="🎧 連續盲聽 (${weakVocab.length})">🎧 連續盲聽 (${weakVocab.length})</button>
+          <button type="button" class="btn btn-secondary chunk-btn-soft" data-action="blind-play-chunk" data-source="weak" data-default-label="🔄 5詞循環 (${weakVocab.length})">🔄 5詞循環 (${weakVocab.length})</button>
         </div>
-        <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【弱點總複習】AI 語音 Prompt</button>
-        <button type="button" class="btn btn-secondary btn-block" data-action="copy-weak-dialogue-prompt">🎭 複製【弱點串燒對話】AI Prompt（把紅燈詞編進對話）</button>
+        <button type="button" class="btn btn-life btn-block" data-action="copy-weak-prompt">📋 一鍵複製【${scopeTag}總複習】AI 語音 Prompt</button>
+        <button type="button" class="btn btn-secondary btn-block" data-action="copy-weak-dialogue-prompt">🎭 複製【${scopeTag}串燒對話】AI Prompt</button>
       </div>
       ${
         weakPromptText
           ? `
         <details class="prompt-preview-details">
           <summary>
-            <span>預覽弱點總複習 Prompt（自動取最近最多 15 詞）</span>
+            <span>預覽${scopeTag}總複習 Prompt（自動取最多 15 詞）</span>
             <span aria-hidden="true">▾</span>
           </summary>
           <div class="prompt-preview-block">
@@ -2911,8 +3110,8 @@ async function renderWeakTab() {
 
     <section class="section-block">
       <div class="section-head">
-        <h3 class="section-title">🚩 不熟單字（${weakVocab.length} 詞）</h3>
-        <span class="section-sub">集滿 3 顆綠點自動移除</span>
+        <h3 class="section-title">${tier === 'very' ? '🔴 非常不熟單字' : tier === 'some' ? '🟠 很不熟單字' : '🚩 弱點記憶盒'}（${weakVocab.length} 詞）</h3>
+        <span class="section-sub">點標籤可切 🔴⇄🟠・點右鈕一鍵標已會</span>
       </div>
       ${
         weakVocab.length > 0
@@ -2928,8 +3127,8 @@ async function renderWeakTab() {
           : `
         <div class="empty-state">
           <div class="empty-state-icon">🎯</div>
-          <h3 class="empty-state-title">目前沒有紅燈單字</h3>
-          <p class="empty-state-desc">在「單字表」點擊 🚩 或在「打怪挑戰」答錯的單字，都會自動收集到這裡進行 3 連勝復仇戰！</p>
+          <h3 class="empty-state-title">${allWeakVocabUnfiltered.length > 0 ? '此分類目前沒有單字' : '目前沒有弱點單字'}</h3>
+          <p class="empty-state-desc">可到「今日學習」或「單字表」使用「⚡ 30秒閃卡快篩」或「📥 全標非常不熟（再點掉已會的詞）」，快速把不熟單字收進記憶盒反覆練習！</p>
         </div>
       `
       }
@@ -3082,7 +3281,11 @@ async function renderSentencesTab() {
     .map((v, idx) => {
       const isMed = v.track === 'medical';
       const pos = classifyVocab(v);
-      const flagged = isWeakVocab(v.id);
+      const weakLv = getWeakLevel(v.id);
+      const flagged = weakLv > 0;
+      const flagIcon = weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩';
+      const flagCls = weakLv === 2 ? 'flagged-very' : weakLv === 1 ? 'flagged' : '';
+      const flagTitle = flagged ? '點擊標為已會（移出弱點池）' : '點擊標為「🔴 非常不熟」';
       const playing = appState.playingVocabId === v.id;
       const kanjiHtml =
         showKanji && v.kanji && v.kanji !== v.kana
@@ -3099,6 +3302,7 @@ async function renderSentencesTab() {
                 <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
                 <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
                 ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+                ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
               </div>
               <div class="vocab-top-line">
                 <span class="vocab-kana">${escapeHtml(v.kana)}</span>
@@ -3108,7 +3312,7 @@ async function renderSentencesTab() {
             </div>
             <div class="vocab-actions-right">
               <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
-              <button type="button" class="icon-btn flag-btn ${flagged ? 'flagged' : ''}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" aria-label="${flagged ? '取消不熟標記' : '標記為不熟'}" aria-pressed="${flagged}">🚩</button>
+              <button type="button" class="icon-btn flag-btn ${flagCls}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" title="${flagTitle}" aria-label="${flagTitle}" aria-pressed="${flagged}">${flagIcon}</button>
             </div>
           </div>
           <div class="sentence-ex-box">
@@ -3217,6 +3421,7 @@ function closeModal() {
   clearQuizTimer();
   appState.activeModal = null;
   appState.extendVocabId = null;
+  appState.triageModal = null;
   appState.quiz = null;
   appState.chestReward = null;
   appState.printModal = null;
@@ -3226,7 +3431,198 @@ function closeModal() {
     renderTownFullscreen();
   } else if (prevModal === 'creator' || prevModal === 'bag' || prevModal === 'shop') {
     refreshActiveTownView();
+  } else if (prevModal === 'triage' || prevModal === 'print') {
+    renderCurrentTab();
   }
+}
+
+/* ---------- ⚡ 30 秒單字閃卡快篩分流 Modal（會了 🟢 ／ 很不熟 🟠 ／ 非常不熟 🔴） ---------- */
+
+function openTriageModal(items, title = '今日單字快篩') {
+  if (!Array.isArray(items) || items.length === 0) {
+    showToast('目前沒有可快篩的單字');
+    return;
+  }
+  stopTownWalkLoop();
+  if (appState.blindPlayer && !appState.blindPlayer.paused) {
+    stopSpeech();
+    releaseWakeLock();
+    appState.blindPlayer.paused = true;
+    updateBlindPlayButtons();
+  }
+  appState.activeModal = 'triage';
+  appState.triageModal = {
+    title,
+    items: [...items],
+    index: 0,
+    autoSpeak: true,
+    showMeaning: true,
+    peeked: false,
+    decisions: {}, // { [vocabId]: 0 | 1 | 2 }
+  };
+  renderTriageModal();
+  elModalRoot.classList.remove('hidden');
+  playBubblePop();
+  speakTriageCurrentWord();
+}
+
+function speakTriageCurrentWord() {
+  const tm = appState.triageModal;
+  if (!tm || !tm.autoSpeak || tm.index >= tm.items.length) return;
+  const cur = tm.items[tm.index];
+  if (cur?.kana && isSpeechSupported()) {
+    speakText(cur.kana, {
+      rate: appState.user.settings.speechRate,
+      voiceURI: appState.user.settings.voiceURI,
+    });
+  }
+}
+
+function renderTriageModal() {
+  const tm = appState.triageModal;
+  if (!tm) return;
+  const total = tm.items.length;
+  const showKanji = appState.user.settings.showKanji;
+
+  let knownCnt = 0;
+  let someCnt = 0;
+  let veryCnt = 0;
+  for (const val of Object.values(tm.decisions)) {
+    if (val === 0) knownCnt++;
+    else if (val === 1) someCnt++;
+    else if (val === 2) veryCnt++;
+  }
+
+  // 完成全部快篩：結算與一鍵開練畫面
+  if (tm.index >= total) {
+    const veryItems = tm.items.filter((v) => getWeakLevel(v.id) === 2);
+    const allWeakInBatch = tm.items.filter((v) => getWeakLevel(v.id) > 0);
+    elModalRoot.innerHTML = `
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 class="modal-title">⚡ ${escapeHtml(tm.title)}｜分流完成</h2>
+          <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="triage-done-card">
+            <div style="font-size:34px;margin-bottom:4px;">🎯</div>
+            <h3 style="margin:0 0 6px;font-size:18px;font-weight:900;color:var(--ink);">已完成 ${total} 詞快速分流！</h3>
+            <p style="margin:0 0 12px;font-size:12.5px;color:var(--ink-secondary);">會了的單字已自動排除，剩下的弱點已送進記憶盒：</p>
+            <div class="triage-summary-pills">
+              <span class="triage-stat-pill very">🔴 非常不熟 ${veryCnt} 詞</span>
+              <span class="triage-stat-pill some">🟠 很不熟 ${someCnt} 詞</span>
+              <span class="triage-stat-pill known">🟢 我會了 ${knownCnt} 詞</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+              ${
+                veryItems.length > 0
+                  ? `
+                <button type="button" class="btn btn-primary btn-block" data-modal-action="triage-play-very-chunk">
+                  🔄 立即 5 詞循環盲聽「🔴 非常不熟」（${veryItems.length} 詞）
+                </button>
+                <button type="button" class="btn btn-secondary btn-block" data-modal-action="triage-battle-very">
+                  ⚔️ 立即打怪特訓「🔴 非常不熟」（答對 2 次降級）
+                </button>
+              `
+                  : allWeakInBatch.length > 0
+                    ? `
+                <button type="button" class="btn btn-primary btn-block" data-modal-action="triage-play-weak-chunk">
+                  🔄 立即 5 詞循環盲聽本批弱點（${allWeakInBatch.length} 詞）
+                </button>
+              `
+                    : ''
+              }
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary" style="flex:1;" data-modal-action="triage-prev">⬅ 回上一詞修改</button>
+                <button type="button" class="btn btn-secondary" style="flex:1;" data-modal-action="close">✓ 完成返回</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const v = tm.items[tm.index];
+  const isMed = v.track === 'medical';
+  const pos = classifyVocab(v);
+  const curLv = getWeakLevel(v.id);
+  const icon = getVocabIcon(v);
+  const meaningVisible = tm.showMeaning || tm.peeked;
+  const curLvBadge =
+    curLv === 2
+      ? '<span class="weak-tier-badge tier-2" style="pointer-events:none;">目前：🔴 非常不熟</span>'
+      : curLv === 1
+        ? '<span class="weak-tier-badge tier-1" style="pointer-events:none;">目前：🟠 很不熟</span>'
+        : '';
+
+  elModalRoot.innerHTML = `
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title">⚡ ${escapeHtml(tm.title)}（${tm.index + 1} / ${total}）</h2>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="triage-top-bar">
+          <div class="triage-mini-counts">
+            <span class="t-cnt very">🔴 ${veryCnt}</span>
+            <span class="t-cnt some">🟠 ${someCnt}</span>
+            <span class="t-cnt known">🟢 ${knownCnt}</span>
+          </div>
+          <div class="triage-toggles">
+            <button type="button" class="print-toggle-chip ${tm.autoSpeak ? 'active' : ''}" data-modal-action="triage-toggle-speak">🔊 自動唸</button>
+            <button type="button" class="print-toggle-chip ${tm.showMeaning ? 'active' : ''}" data-modal-action="triage-toggle-meaning">👁 顯中文</button>
+            <button type="button" class="print-toggle-chip ${showKanji ? 'active' : ''}" data-modal-action="triage-toggle-kanji">漢字</button>
+          </div>
+        </div>
+
+        <div class="triage-card-stage">
+          <div class="vocab-badges" style="justify-content:center;margin-bottom:8px;">
+            <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
+            <span class="pos-mini-tag pos-${escapeHtml(pos.type)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
+            ${v.day ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+            ${curLvBadge}
+          </div>
+          <div style="font-size:32px;line-height:1.1;margin-bottom:4px;">${icon}</div>
+          <div class="triage-kana">${escapeHtml(v.kana)}</div>
+          ${showKanji && v.kanji && v.kanji !== v.kana ? `<div class="triage-kanji">${escapeHtml(v.kanji)}</div>` : ''}
+          ${
+            meaningVisible
+              ? `
+            <div class="triage-meaning">${escapeHtml(v.meaning)}</div>
+            ${v.note ? `<div class="triage-note">💡 ${escapeHtml(v.note)}</div>` : ''}
+          `
+              : `<button type="button" class="btn btn-secondary" style="margin-top:12px;padding:6px 14px;font-size:12.5px;" data-modal-action="triage-peek">👁 點一下看中文意思</button>`
+          }
+          <button type="button" class="triage-replay-btn" data-modal-action="triage-replay" aria-label="重聽發音">🔊 聽發音</button>
+        </div>
+
+        <div class="triage-choice-grid">
+          <button type="button" class="triage-choice-btn known" data-modal-action="triage-pick" data-level="0">
+            <span class="triage-choice-icon">🟢</span>
+            <span class="triage-choice-title">我會了</span>
+            <span class="triage-choice-sub">排除不入池</span>
+          </button>
+          <button type="button" class="triage-choice-btn some" data-modal-action="triage-pick" data-level="1">
+            <span class="triage-choice-icon">🟠</span>
+            <span class="triage-choice-title">很不熟</span>
+            <span class="triage-choice-sub">對 2 次畢業</span>
+          </button>
+          <button type="button" class="triage-choice-btn very" data-modal-action="triage-pick" data-level="2">
+            <span class="triage-choice-icon">🔴</span>
+            <span class="triage-choice-title">非常不熟</span>
+            <span class="triage-choice-sub">重點反覆練</span>
+          </button>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+          <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" data-modal-action="triage-prev" ${tm.index === 0 ? 'disabled' : ''}>⬅ 上一詞重選</button>
+          <span style="font-size:11.5px;color:var(--ink-muted);">剩餘 ${total - tm.index} 詞</span>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 /* ---------- ✨ 單字延伸學習 Modal（音拍拆解・實戰變化句・關聯詞・AI 家教） ---------- */
@@ -3267,7 +3663,10 @@ function renderVocabExtendModal() {
   const v = findVocabById(appState.extendVocabId);
   if (!v) return;
   const showKanji = appState.user.settings.showKanji;
-  const flagged = isWeakVocab(v.id);
+  const weakLv = getWeakLevel(v.id);
+  const flagged = weakLv > 0;
+  const weakBtnText =
+    weakLv === 2 ? '🔴 非常不熟（點切🟠）' : weakLv === 1 ? '🟠 很不熟（點移出）' : '🚩 加入非常不熟';
   const isMed = v.track === 'medical';
   const icon = getVocabIcon(v);
   const pos = classifyVocab(v);
@@ -3369,7 +3768,7 @@ function renderVocabExtendModal() {
           <div class="ve-hero-audio-row">
             <button type="button" class="btn btn-primary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="1">🔊 正常朗讀</button>
             <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="0.6">🐢 0.6x 慢速拆解</button>
-            <button type="button" class="btn ${flagged ? 'btn-danger-outline' : 'btn-secondary'}" style="padding:7px 10px;font-size:12.5px;" data-modal-action="ve-toggle-weak" data-id="${escapeHtml(v.id)}">${flagged ? '🚩 已在弱點池' : '🚩 加入弱點'}</button>
+            <button type="button" class="btn ${flagged ? 'btn-danger-outline' : 'btn-secondary'}" style="padding:7px 10px;font-size:12.5px;" data-modal-action="ve-toggle-weak" data-id="${escapeHtml(v.id)}">${weakBtnText}</button>
           </div>
         </div>
 
@@ -4054,21 +4453,19 @@ function submitQuizAnswer(optIndex) {
 
     if (quiz.mode === 'weak' && current.vocab) {
       const id = current.vocab.id;
-      const nextHits = (appState.user.weakProgress[id] || 0) + 1;
-      if (nextHits >= 3) {
-        const idx = appState.user.weakVocabIds.indexOf(id);
-        if (idx >= 0) appState.user.weakVocabIds.splice(idx, 1);
-        delete appState.user.weakProgress[id];
-        appState.user.xp += 15;
-        appState.user.coins = (appState.user.coins || 0) + 40;
+      const res = advanceWeakWordProgress(id, { rewardCoins: true });
+      if (res.status === 'mastered') {
         quiz.masteredCount += 1;
         quiz.lastMasteredWord = current.vocab;
+        quiz.lastDemotedWord = null;
         touchActivityAndNotify();
-        persistUser();
-      } else {
-        appState.user.weakProgress[id] = nextHits;
-        persistUser();
+      } else if (res.status === 'demoted') {
+        quiz.demotedCount = (quiz.demotedCount || 0) + 1;
+        quiz.lastDemotedWord = current.vocab;
+        quiz.lastMasteredWord = null;
+        touchActivityAndNotify();
       }
+      persistUser();
     }
   } else {
     quiz.combo = 0;
@@ -4084,7 +4481,8 @@ function submitQuizAnswer(optIndex) {
     }
 
     if (current.vocab) {
-      addWeakVocabAuto(current.vocab.id);
+      const nextTier = addWeakVocabAuto(current.vocab.id);
+      quiz.lastEscalatedWeak = nextTier === 2;
       playCurrentQuizAudio(0.6);
     } else if (current.grammar) {
       if (!appState.user.n5Progress.weakGrammarIds.includes(current.grammar.id)) {
@@ -4125,6 +4523,8 @@ function nextQuizStep() {
     quiz.answered = false;
     quiz.selectedIdx = -1;
     quiz.lastMasteredWord = null;
+    quiz.lastDemotedWord = null;
+    quiz.lastEscalatedWeak = false;
     quiz.eliminatedIndices = [];
     renderQuizModal();
     autoPlayBattleQuestionAudio();
@@ -4200,7 +4600,7 @@ function renderQuizModal() {
   const m = quiz.monster;
   const titleText =
     quiz.mode === 'weak'
-      ? '⚔️ 弱點復仇打怪戰'
+      ? '⚔️ 弱點記憶盒特訓戰'
       : m.isBoss
         ? `👑 魔王決戰｜${m.kanji}`
         : `⚔️ 打怪特訓｜${m.kanji}`;
@@ -4208,6 +4608,7 @@ function renderQuizModal() {
   if (quiz.finished) {
     const pct = Math.round((quiz.score / quiz.questions.length) * 100);
     const won = quiz.monsterDefeated;
+    const demotedCnt = quiz.demotedCount || 0;
     elModalRoot.innerHTML = `
       <div class="modal-sheet">
         <div class="modal-header">
@@ -4229,11 +4630,11 @@ function renderQuizModal() {
               ${quiz.newlyCaptured ? `<span class="n5-gq-tag">📖 新收服：${escapeHtml(m.kanji)}！</span>` : ''}
             </div>
             ${
-              quiz.mode === 'weak' && quiz.masteredCount > 0
-                ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">🎯 成功淨化 ${quiz.masteredCount} 個紅燈弱點（額外 +${quiz.masteredCount * 15} XP・+${quiz.masteredCount * 40} 円）！</div>`
+              quiz.mode === 'weak' && (quiz.masteredCount > 0 || demotedCnt > 0)
+                ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">📦 記憶盒晉升成果：${demotedCnt > 0 ? `<strong>${demotedCnt} 詞</strong>從 🔴非常不熟 降為 🟠很不熟` : ''}${demotedCnt > 0 && quiz.masteredCount > 0 ? '、' : ''}${quiz.masteredCount > 0 ? `<strong>${quiz.masteredCount} 詞</strong>徹底畢業移出 🟢` : ''}！</div>`
                 : won
                   ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">💡 怪物圖鑑筆記：${escapeHtml(m.tip)}</div>`
-                  : '<div class="quiz-feedback-box ng" style="margin-bottom:12px;">差一點就打倒牠了！答錯題目已收錄至弱點池，換上裝備再戰一場吧！</div>'
+                  : '<div class="quiz-feedback-box ng" style="margin-bottom:12px;">差一點就打倒牠了！答錯題目已收錄至弱點記憶盒，換上裝備再戰一場吧！</div>'
             }
             ${
               quiz.pendingChest
@@ -4334,12 +4735,22 @@ function renderQuizModal() {
       if (quiz.lastMasteredWord) {
         feedbackHtml = `
           <div class="quiz-feedback-box ok">
-            🎉 <strong>紅燈徹底淨化！</strong>「${escapeHtml(v.kana)}${kanjiPart}」累計答對 3 次，獲得 <strong>+15 XP・+40 円</strong>！
+            🎉 <strong>弱點徹底畢業！</strong>「${escapeHtml(v.kana)}${kanjiPart}」通過記憶盒考驗，獲得 <strong>+15 XP・+40 円</strong>！
+          </div>
+        `;
+      } else if (quiz.lastDemotedWord) {
+        feedbackHtml = `
+          <div class="quiz-feedback-box ok">
+            📦 <strong>記憶盒晉升！</strong>「${escapeHtml(v.kana)}${kanjiPart}」已從 🔴非常不熟 降級為 <strong>🟠很不熟</strong>（+5 XP・+15 円）！
           </div>
         `;
       } else if (isCorrect) {
+        const curLv = getWeakLevel(v.id);
+        const curProg = appState.user.weakProgress[v.id] || 0;
         const weakNote =
-          quiz.mode === 'weak' ? `（復仇進度 ${appState.user.weakProgress[v.id] || 0}/3）` : '';
+          quiz.mode === 'weak' && curLv > 0
+            ? `（${curLv === 2 ? '🔴降級進度' : '🟠畢業進度'} ${curProg}/2）`
+            : '';
         feedbackHtml = `
           <div class="quiz-feedback-box ok">
             ${quiz.lastWasCrit ? '⚡ <strong>秒答暴擊！</strong>' : '✅ <strong>攻擊命中！</strong>'}
@@ -4350,7 +4761,7 @@ function renderQuizModal() {
         feedbackHtml = `
           <div class="quiz-feedback-box ng">
             ❌ 正確答案：<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)}<br/>
-            <span style="font-size:12px;">已自動加入「弱點池」加強守護 🚩</span>
+            <span style="font-size:12px;">${quiz.lastEscalatedWeak ? '再次答錯，已升級至「🔴 非常不熟」重點記憶盒！' : '已自動收錄至「🟠 很不熟」弱點記憶盒 🚩'}</span>
           </div>
         `;
       }
@@ -4500,22 +4911,28 @@ function renderChestModal() {
 
 /* ---------- 🖨️ 弱點池 A4 單字表（2×8）預覽與列印 Modal ---------- */
 
-function getSortedWeakVocabForPrint() {
+function getSortedWeakVocabForPrint({ onlyVery = false } = {}) {
   const allVocab = getAllLoadedVocab();
   const byId = new Map(allVocab.map((v) => [v.id, v]));
 
   // weakVocabIds 採 unshift 紀錄，index 越小代表越近期加入
-  const weakItems = appState.user.weakVocabIds
+  let weakItems = appState.user.weakVocabIds
     .map((id, weakIdx) => {
       const v = byId.get(id);
       if (!v) return null;
-      const hits = appState.user.weakProgress[id] || 0;
-      return { ...v, _hits: hits, _weakIdx: weakIdx, _isWeak: true };
+      const lv = getWeakLevel(id);
+      const hits = Math.min(1, appState.user.weakProgress[id] || 0);
+      return { ...v, _weakLv: lv, _hits: hits, _weakIdx: weakIdx, _isWeak: true };
     })
     .filter(Boolean);
 
+  if (onlyVery) {
+    weakItems = weakItems.filter((v) => v._weakLv === 2);
+  }
+
   weakItems.sort((a, b) => {
-    if (a._hits !== b._hits) return a._hits - b._hits; // 0 綠點 > 1 綠點 > 2 綠點
+    if (b._weakLv !== a._weakLv) return b._weakLv - a._weakLv; // 🔴 非常不熟 (2) > 🟠 很不熟 (1)
+    if (a._hits !== b._hits) return a._hits - b._hits; // 0 綠點 > 1 綠點
     const medA = a.track === 'medical' ? 0 : 1;
     const medB = b.track === 'medical' ? 0 : 1;
     if (medA !== medB) return medA - medB; // 醫療詞優先
@@ -4544,6 +4961,7 @@ function pickRandomFillerVocab(excludeIds, neededCount) {
 
   return shuffled.slice(0, neededCount).map((v) => ({
     ...v,
+    _weakLv: 0,
     _hits: 0,
     _isWeak: false,
   }));
@@ -4552,6 +4970,9 @@ function pickRandomFillerVocab(excludeIds, neededCount) {
 function buildA4SheetHtml(items, opts) {
   const now = new Date();
   const dateLabel = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+  const headerTitle = opts.onlyVery
+    ? '弱點急救單字表（🔴 非常不熟專攻 16 詞）'
+    : '弱點急救單字表（優先 🔴非常不熟＋綠點最少 16 詞）';
 
   const slots = [];
   for (let i = 0; i < 16; i++) {
@@ -4564,16 +4985,21 @@ function buildA4SheetHtml(items, opts) {
     const icon = getVocabIcon(v);
     const isMed = v.track === 'medical';
     const hits = v._hits || 0;
+    const tierTag =
+      v._weakLv === 2
+        ? '<span class="a4-track-tag" style="background:#FFE4E6;color:#BE123C;">非常不熟</span>'
+        : v._weakLv === 1
+          ? '<span class="a4-track-tag" style="background:#FFEDD5;color:#C2410C;">很不熟</span>'
+          : '';
     const kanjiHtml =
       opts.showKanji && v.kanji && v.kanji !== v.kana
         ? `<span class="a4-kanji">（${escapeHtml(v.kanji)}）</span>`
         : '';
 
     const dotsHtml = `
-      <span class="a4-dots" aria-label="進度 ${hits}/3">
+      <span class="a4-dots" aria-label="進度 ${hits}/2">
         <span class="a4-dot ${hits >= 1 ? 'filled' : ''}"></span>
         <span class="a4-dot ${hits >= 2 ? 'filled' : ''}"></span>
-        <span class="a4-dot ${hits >= 3 ? 'filled' : ''}"></span>
       </span>
     `;
 
@@ -4581,6 +5007,7 @@ function buildA4SheetHtml(items, opts) {
       <div class="a4-card ${isMed ? 'medical' : 'life'}">
         <div class="a4-card-meta">
           ${dotsHtml}
+          ${tierTag}
           <span class="a4-track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
         </div>
         <div class="a4-icon" aria-hidden="true">${icon}</div>
@@ -4599,7 +5026,7 @@ function buildA4SheetHtml(items, opts) {
   return `
     <div class="a4-sheet ${opts.mono ? 'mono' : ''}">
       <div class="a4-header">
-        <div class="a4-header-title">弱點急救單字表（優先綠點最少 16 詞）</div>
+        <div class="a4-header-title">${headerTitle}</div>
         <div class="a4-header-date">${dateLabel}</div>
       </div>
       <div class="a4-grid">
@@ -4609,17 +5036,25 @@ function buildA4SheetHtml(items, opts) {
   `;
 }
 
-async function openPrintWeakModal() {
-  await loadAllAvailableDays();
-  const baseWeak = getSortedWeakVocabForPrint();
+function refreshPrintWeakBaseList(onlyVery) {
+  const baseWeak = getSortedWeakVocabForPrint({ onlyVery });
   const excludeIds = new Set(baseWeak.map((v) => v.id));
   const fillerWords = pickRandomFillerVocab(excludeIds, Math.max(0, 16 - baseWeak.length));
+  return { baseWeak, fillerWords };
+}
+
+async function openPrintWeakModal() {
+  await loadAllAvailableDays();
+  const hasVeryWeak = appState.user.weakVocabIds.some((id) => getWeakLevel(id) === 2);
+  const defaultOnlyVery = appState.weakFilterTier === 'very' && hasVeryWeak;
+  const { baseWeak, fillerWords } = refreshPrintWeakBaseList(defaultOnlyVery);
 
   appState.activeModal = 'print';
   appState.printModal = {
     showKanji: appState.user.settings.showKanji,
     showMeaning: true,
     mono: false,
+    onlyVery: defaultOnlyVery,
     autoFill: false,
     printedOnce: false,
     appliedBatchGreen: false,
@@ -4636,25 +5071,25 @@ function applyPrintBatchGreenPoints() {
   if (!pm || pm.appliedBatchGreen || pm.baseWeak.length === 0) return;
 
   let updatedCount = 0;
+  let demotedCount = 0;
   let masteredCount = 0;
   let xpEarned = 0;
 
   for (const item of pm.baseWeak) {
-    const idx = appState.user.weakVocabIds.indexOf(item.id);
-    if (idx < 0) continue;
-
+    if (!isWeakVocab(item.id)) continue;
     updatedCount += 1;
-    const nextHits = (appState.user.weakProgress[item.id] || 0) + 1;
-    if (nextHits >= 3) {
-      appState.user.weakVocabIds.splice(idx, 1);
-      delete appState.user.weakProgress[item.id];
-      appState.user.xp += 15;
+    const res = advanceWeakWordProgress(item.id, { rewardCoins: false });
+    xpEarned += res.xpGain;
+    if (res.status === 'mastered') {
       masteredCount += 1;
-      xpEarned += 15;
-      item._hits = 3;
+      item._weakLv = 0;
+      item._hits = 2;
+    } else if (res.status === 'demoted') {
+      demotedCount += 1;
+      item._weakLv = 1;
+      item._hits = 0;
     } else {
-      appState.user.weakProgress[item.id] = nextHits;
-      item._hits = nextHits;
+      item._hits = res.progress;
     }
   }
 
@@ -4667,11 +5102,13 @@ function applyPrintBatchGreenPoints() {
 
   renderPrintWeakModal();
 
-  if (masteredCount > 0) {
-    showToast(
-      `已為 ${updatedCount} 個單字綠點 +1！（其中 ${masteredCount} 個已完全掌握，獲得 +${xpEarned} XP 🎉）`,
-      4200
-    );
+  const parts = [];
+  if (demotedCount > 0) parts.push(`${demotedCount} 個降級為很不熟`);
+  if (masteredCount > 0) parts.push(`${masteredCount} 個完全掌握`);
+  if (xpEarned > 0) parts.push(`+${xpEarned} XP 🎉`);
+
+  if (parts.length > 0) {
+    showToast(`已為 ${updatedCount} 個單字綠點 +1！（${parts.join('、')}）`, 4200);
   } else {
     showToast(`已為 ${updatedCount} 個單字綠點 +1！`, 3000);
   }
@@ -4708,6 +5145,9 @@ function renderPrintWeakModal() {
       </div>
       <div class="print-toolbar no-print">
         <div class="print-toggles">
+          <button type="button" class="print-toggle-chip ${pm.onlyVery ? 'active' : ''}" data-modal-action="print-toggle-only-very">
+            ${pm.onlyVery ? '🔴 只印非常不熟' : '🚩 印全部弱點'}
+          </button>
           <button type="button" class="print-toggle-chip ${pm.showKanji ? 'active' : ''}" data-modal-action="print-toggle-kanji">
             ${pm.showKanji ? '✓' : '○'} 顯示漢字
           </button>
@@ -5018,10 +5458,93 @@ elModalRoot.addEventListener('click', async (e) => {
   if (act === 'fs-flag' && appState.blindPlayer) {
     const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
     if (cur) {
-      toggleWeakVocab(cur.id);
+      cycleWeakVocabThreeWay(cur.id);
       renderFullscreenPlayerModal();
     }
     return;
+  }
+
+  // ⚡ 30 秒單字閃卡快篩 Modal 互動
+  if (appState.triageModal && act.startsWith('triage-')) {
+    const tm = appState.triageModal;
+    if (act === 'triage-toggle-speak') {
+      tm.autoSpeak = !tm.autoSpeak;
+      renderTriageModal();
+      if (tm.autoSpeak) speakTriageCurrentWord();
+      return;
+    }
+    if (act === 'triage-toggle-meaning') {
+      tm.showMeaning = !tm.showMeaning;
+      tm.peeked = false;
+      renderTriageModal();
+      return;
+    }
+    if (act === 'triage-toggle-kanji') {
+      appState.user.settings.showKanji = !appState.user.settings.showKanji;
+      persistUser();
+      updateHeaderAndBadges();
+      renderTriageModal();
+      return;
+    }
+    if (act === 'triage-peek') {
+      tm.peeked = true;
+      renderTriageModal();
+      return;
+    }
+    if (act === 'triage-replay') {
+      const cur = tm.items[tm.index];
+      if (cur?.kana) handleSpeakSingle(cur.kana, el);
+      return;
+    }
+    if (act === 'triage-pick') {
+      const lv = Number(el.dataset.level);
+      const cur = tm.items[tm.index];
+      if (cur) {
+        tm.decisions[cur.id] = lv;
+        setWeakVocabLevel(cur.id, lv, { silent: true });
+        updateHeaderAndBadges();
+      }
+      tm.index += 1;
+      tm.peeked = false;
+      playBubblePop();
+      renderTriageModal();
+      speakTriageCurrentWord();
+      return;
+    }
+    if (act === 'triage-prev') {
+      if (tm.index > 0) {
+        tm.index -= 1;
+        tm.peeked = false;
+        renderTriageModal();
+        speakTriageCurrentWord();
+      }
+      return;
+    }
+    if (act === 'triage-play-very-chunk') {
+      const list = tm.items.filter((v) => getWeakLevel(v.id) === 2);
+      closeModal();
+      appState.user.settings.blindChunkLoop = true;
+      persistUser();
+      startBlindPlayback(list, { chunkLoop: true });
+      return;
+    }
+    if (act === 'triage-play-weak-chunk') {
+      const list = tm.items.filter((v) => getWeakLevel(v.id) > 0);
+      closeModal();
+      appState.user.settings.blindChunkLoop = true;
+      persistUser();
+      startBlindPlayback(list, { chunkLoop: true });
+      return;
+    }
+    if (act === 'triage-battle-very') {
+      await loadAllAvailableDays();
+      const list = tm.items.filter((v) => getWeakLevel(v.id) === 2);
+      closeModal();
+      if (list.length > 0) {
+        startQuizModal('weak', list, getAllLoadedVocab());
+      }
+      return;
+    }
   }
 
   // ✨ 單字延伸學習 Modal 互動
@@ -5049,7 +5572,7 @@ elModalRoot.addEventListener('click', async (e) => {
   if (act === 've-toggle-weak') {
     const targetId = el.dataset.id;
     if (targetId) {
-      toggleWeakVocab(targetId);
+      cycleWeakVocabThreeWay(targetId);
       renderVocabExtendModal();
       renderCurrentTab();
     }
@@ -5271,6 +5794,18 @@ elModalRoot.addEventListener('click', async (e) => {
     closeModal();
     await renderCurrentTab();
     showToast('已換上神秘裝備 ✨');
+    return;
+  }
+
+  if (act === 'print-toggle-only-very' && appState.printModal) {
+    const pm = appState.printModal;
+    pm.onlyVery = !pm.onlyVery;
+    if (!pm.appliedBatchGreen) {
+      const { baseWeak, fillerWords } = refreshPrintWeakBaseList(pm.onlyVery);
+      pm.baseWeak = baseWeak;
+      pm.fillerWords = fillerWords;
+    }
+    renderPrintWeakModal();
     return;
   }
 
@@ -5669,14 +6204,86 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'toggle-weak-vocab') {
     e.stopPropagation();
+    const prevScroll = window.scrollY;
     toggleWeakVocab(actionEl.dataset.id);
-    if (appState.activeTab === 'weak') {
-      await renderWeakTab();
-    } else {
-      const flagged = isWeakVocab(actionEl.dataset.id);
-      actionEl.classList.toggle('flagged', flagged);
-      actionEl.setAttribute('aria-pressed', String(flagged));
+    await renderCurrentTab();
+    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    return;
+  }
+
+  if (action === 'switch-weak-tier') {
+    e.stopPropagation();
+    const prevScroll = window.scrollY;
+    switchWeakTier(actionEl.dataset.id);
+    await renderCurrentTab();
+    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    return;
+  }
+
+  if (action === 'open-triage-today') {
+    const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
+    if (dayData) {
+      openTriageModal(dayData.vocab, `Day ${dayData.day} 單字快篩`);
     }
+    return;
+  }
+
+  if (action === 'open-triage-vocab') {
+    const list = getFilteredVocabList();
+    openTriageModal(list, '單字表快篩分流');
+    return;
+  }
+
+  if (action === 'bulk-mark-very-weak') {
+    const list = getFilteredVocabList();
+    if (list.length === 0) return;
+    ensureWeakMaps();
+    // 反向巡訪 unshift 以維持本頁單字原始順序
+    for (let i = list.length - 1; i >= 0; i--) {
+      const id = list[i].id;
+      if (!appState.user.weakVocabIds.includes(id)) {
+        appState.user.weakVocabIds.unshift(id);
+      }
+      if (appState.user.weakLevels[id] !== 2) {
+        appState.user.weakLevels[id] = 2;
+        appState.user.weakProgress[id] = 0;
+      } else if (appState.user.weakProgress[id] === undefined) {
+        appState.user.weakProgress[id] = 0;
+      }
+    }
+    persistUser();
+    playBubblePop();
+    const prevScroll = window.scrollY;
+    await renderVocabTab();
+    updateHeaderAndBadges();
+    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    showToast(`已將本頁 ${list.length} 詞全標為「🔴 非常不熟」！直接點右側 🔴 即可一鍵剔除已會的詞`, 3800);
+    return;
+  }
+
+  if (action === 'bulk-clear-page-weak') {
+    const list = getFilteredVocabList();
+    const weakOnPage = list.filter((v) => isWeakVocab(v.id));
+    if (weakOnPage.length === 0) return;
+    if (
+      weakOnPage.length > 5 &&
+      !window.confirm(`確定要清除本頁 ${weakOnPage.length} 個單字的弱點標記嗎？`)
+    ) {
+      return;
+    }
+    ensureWeakMaps();
+    const removeSet = new Set(weakOnPage.map((v) => v.id));
+    appState.user.weakVocabIds = appState.user.weakVocabIds.filter((id) => !removeSet.has(id));
+    for (const id of removeSet) {
+      delete appState.user.weakLevels[id];
+      delete appState.user.weakProgress[id];
+    }
+    persistUser();
+    const prevScroll = window.scrollY;
+    await renderVocabTab();
+    updateHeaderAndBadges();
+    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    showToast(`已清空本頁 ${weakOnPage.length} 個單字的弱點標記 🧹`);
     return;
   }
 
@@ -5718,6 +6325,9 @@ elMain.addEventListener('click', async (e) => {
     if (source === 'today') {
       const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
       items = dayData ? dayData.vocab : [];
+    } else if (source === 'today-very-weak') {
+      const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
+      items = (dayData ? dayData.vocab : []).filter((v) => getWeakLevel(v.id) === 2);
     } else if (source === 'vocab') {
       items = getFilteredVocabList();
     } else if (source === 'weak') {
@@ -5777,8 +6387,13 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'copy-weak-prompt') {
+    await loadAllAvailableDays();
+    const filteredWeak = getFilteredWeakVocab();
     const byId = new Map(getAllLoadedVocab().map((v) => [v.id, v]));
-    const weakList = appState.user.weakVocabIds.map((id) => byId.get(id)).filter(Boolean);
+    const weakList =
+      filteredWeak.length > 0
+        ? filteredWeak
+        : appState.user.weakVocabIds.map((id) => byId.get(id)).filter(Boolean);
     if (weakList.length === 0) {
       showToast('弱點池目前是空的，請先標記不熟單字 🚩');
       return;
@@ -5795,7 +6410,12 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'copy-weak-dialogue-prompt') {
-    const sortedWeak = getSortedWeakVocabForPrint();
+    await loadAllAvailableDays();
+    const onlyVery = appState.weakFilterTier === 'very';
+    let sortedWeak = getSortedWeakVocabForPrint({ onlyVery });
+    if (sortedWeak.length === 0 && onlyVery) {
+      sortedWeak = getSortedWeakVocabForPrint({ onlyVery: false });
+    }
     if (sortedWeak.length === 0) {
       showToast('弱點池目前是空的，請先標記不熟單字 🚩');
       return;
@@ -5814,6 +6434,12 @@ elMain.addEventListener('click', async (e) => {
   if (action === 'vocab-track') {
     appState.vocabFilterTrack = actionEl.dataset.track;
     await renderVocabTab();
+    return;
+  }
+
+  if (action === 'weak-tier') {
+    appState.weakFilterTier = actionEl.dataset.tier || 'all';
+    await renderWeakTab();
     return;
   }
 

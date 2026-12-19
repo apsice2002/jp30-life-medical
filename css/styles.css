@@ -4939,4 +4939,335 @@ a {
   transform: scale(0.95);
 }
 
+/* ==========================================================================
+   弱點雙層記憶盒（🔴 非常不熟 ／ 🟠 很不熟）＆ ⚡ 30秒閃卡快篩分流
+   ========================================================================== */
 
+.icon-btn.flag-btn.flagged-very {
+  background: #FFE4E6;
+  color: #E11D48;
+  border-color: #FDA4AF;
+}
+
+.icon-btn.flag-btn.flagged {
+  background: #FFEDD5;
+  color: #EA580C;
+  border-color: #FDBA74;
+}
+
+.weak-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.weak-tier-badge:active {
+  transform: scale(0.95);
+}
+
+.weak-tier-badge.tier-2 {
+  background: #FFE4E6;
+  color: #BE123C;
+  border-color: #FDA4AF;
+}
+
+.weak-tier-badge.tier-1 {
+  background: #FFEDD5;
+  color: #C2410C;
+  border-color: #FDBA74;
+}
+
+.filter-pill.very-weak-pill.active {
+  background: #E11D48;
+  color: #FFFFFF;
+  border-color: #E11D48;
+}
+
+.filter-pill.some-weak-pill.active {
+  background: #EA580C;
+  color: #FFFFFF;
+  border-color: #EA580C;
+}
+
+.leitner-rule-banner {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #78350F;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 4px;
+}
+
+.vocab-triage-entry-btn {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #EEF2FF, #E0E7FF);
+  color: #3730A3;
+  border: 1px solid #A5B4FC;
+}
+
+.vocab-very-weak-entry-btn {
+  grid-column: 1 / -1;
+  background: #FFF1F2;
+  color: #BE123C;
+  border: 1px solid #FDA4AF;
+}
+
+.vocab-triage-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.triage-strip-btn {
+  flex: 1 1 auto;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.triage-strip-btn:active {
+  transform: scale(0.97);
+}
+
+.triage-strip-btn.primary {
+  background: #EEF2FF;
+  color: #3730A3;
+  border-color: #A5B4FC;
+}
+
+.triage-strip-btn.danger {
+  background: #FFF1F2;
+  color: #BE123C;
+  border-color: #FDA4AF;
+}
+
+.triage-strip-btn.subtle {
+  flex: 0 0 auto;
+  background: #F8FAFC;
+  color: #475569;
+  border-color: #CBD5E1;
+}
+
+/* ⚡ 30 秒閃卡快篩 Modal */
+.triage-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.triage-mini-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.t-cnt {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.t-cnt.very {
+  background: #FFE4E6;
+  color: #BE123C;
+}
+
+.t-cnt.some {
+  background: #FFEDD5;
+  color: #C2410C;
+}
+
+.t-cnt.known {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.triage-toggles {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.triage-card-stage {
+  position: relative;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF8 100%);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 14px 16px;
+  text-align: center;
+  min-height: 224px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  margin-bottom: 12px;
+}
+
+.triage-kana {
+  font-family: var(--font-jp);
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.triage-kanji {
+  font-family: var(--font-jp);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+}
+
+.triage-meaning {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--life);
+  margin-top: 10px;
+}
+
+.triage-note {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 9px;
+  padding: 5px 9px;
+  margin-top: 7px;
+  max-width: 100%;
+}
+
+.triage-replay-btn {
+  margin-top: 12px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--life-soft);
+  color: var(--life);
+  border: 1px solid var(--life-border);
+}
+
+.triage-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.triage-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 11px 6px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+}
+
+.triage-choice-btn:active {
+  transform: scale(0.95);
+}
+
+.triage-choice-btn.known {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+  color: #166534;
+}
+
+.triage-choice-btn.some {
+  background: #FFF7ED;
+  border-color: #FDBA74;
+  color: #9A3412;
+}
+
+.triage-choice-btn.very {
+  background: #FFF1F2;
+  border-color: #FDA4AF;
+  color: #9F1239;
+}
+
+.triage-choice-icon {
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.triage-choice-title {
+  font-size: 13.5px;
+  font-weight: 900;
+}
+
+.triage-choice-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.triage-done-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
+  border: 1.5px solid #FDE68A;
+  border-radius: 16px;
+  padding: 18px 14px;
+  text-align: center;
+}
+
+.triage-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.triage-stat-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.triage-stat-pill.very {
+  background: #FFE4E6;
+  color: #BE123C;
+  border: 1px solid #FDA4AF;
+}
+
+.triage-stat-pill.some {
+  background: #FFEDD5;
+  color: #C2410C;
+  border: 1px solid #FDBA74;
+}
+
+.triage-stat-pill.known {
+  background: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #86EFAC;
+}
