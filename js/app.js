@@ -23,6 +23,7 @@ import {
   playVocabSequence,
   isSequenceActive,
   resumeSpeechIfPaused,
+  resetVoiceCache,
 } from './speech.js';
 import {
   AI_SPEED_PRESETS,
@@ -6496,6 +6497,7 @@ elMain.addEventListener('click', async (e) => {
   }
 
   if (action === 'reload-voices') {
+    resetVoiceCache();
     const voices = getJapaneseVoices();
     appState.availableVoices = voices;
     renderSettingsTab();
@@ -6774,6 +6776,7 @@ elMain.addEventListener('change', async (e) => {
     appState.vocabFilterDay = val === 'all' ? 'all' : Number(val);
     await renderSentencesTab();
   } else if (e.target.id === 'settings-voice-select') {
+    resetVoiceCache();
     appState.user.settings.voiceURI = e.target.value;
     persistUser();
     showToast('已更新語音引擎設定');

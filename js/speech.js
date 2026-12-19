@@ -150,6 +150,11 @@ export function initVoices(onVoicesReady) {
 let lastGoodJaState = { preferredURI: null, hasValue: false, voice: null };
 let lastGoodZhState = { hasValue: false, voice: null };
 
+export function resetVoiceCache() {
+  lastGoodJaState = { preferredURI: null, hasValue: false, voice: null };
+  lastGoodZhState = { hasValue: false, voice: null };
+}
+
 function resolveVoiceCandidates(preferredURI) {
   const voices = getJapaneseVoices();
   const candidates = [];
@@ -239,7 +244,7 @@ function resolveEffectiveRate(logicalRate, lang = 'ja') {
   return 1.0;
 }
 
-function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0) {
+function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1800, pitch = 1.0) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
@@ -247,9 +252,11 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
     }
 
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(prepareTextForSpeech(text));
+    const preparedText = prepareTextForSpeech(text);
+    const effectiveRate = resolveEffectiveRate(rate, 'ja');
+    const utterance = new SpeechSynthesisUtterance(preparedText);
     utterance.lang = voice && voice.lang ? voice.lang : 'ja-JP';
-    utterance.rate = resolveEffectiveRate(rate, 'ja');
+    utterance.rate = effectiveRate;
     utterance.pitch = pitch || 1.0;
     utterance.volume = 1.0;
     if (voice) {
@@ -264,11 +271,16 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
     let started = false;
     let settled = false;
     let watchdog = null;
+    let endWatchdog = null;
 
     const cleanup = () => {
       if (watchdog) {
         clearTimeout(watchdog);
         watchdog = null;
+      }
+      if (endWatchdog) {
+        clearTimeout(endWatchdog);
+        endWatchdog = null;
       }
       activeUtterances.delete(utterance);
     };
@@ -292,6 +304,16 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
         clearTimeout(watchdog);
         watchdog = null;
       }
+      // 防呆：若 iOS Safari / Chrome 漏發 onend，超過預估時間自動放行，避免連播永遠卡死
+      const maxEndMs = Math.max(
+        5500,
+        Math.min(20000, Math.round((preparedText.length * 420) / Math.max(0.5, effectiveRate)) + 3000)
+      );
+      endWatchdog = setTimeout(() => {
+        if (!settled) {
+          finish({ ok: true, voice, voiceLabel, reason: 'end_fallback' });
+        }
+      }, maxEndMs);
     };
 
     utterance.onend = () => {
@@ -307,7 +329,7 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
       }
     };
 
-    // 1.5 秒無聲偵測：若尚未開始播放，自動切換下一個備用語音
+    // 無聲偵測：若尚未開始播放，自動切換下一個備用語音
     watchdog = setTimeout(() => {
       if (!started && !settled) {
         safeCancel();
@@ -327,22 +349,24 @@ function speakOnceWithCandidate(text, rate, voice, timeoutMs = 1500, pitch = 1.0
 }
 
 export async function speakText(text, options = {}) {
-  const { rate = 1.0, voiceURI = '', pitch = 1.0, timeoutMs = null, onStart, onEnd } = options;
+  const { rate = 1.0, voiceURI = '', pitch = 1.0, timeoutMs = null, skipCancel = false, onStart, onEnd } = options;
   if (!text || !isSpeechSupported()) {
     return { ok: false, reason: 'unsupported' };
   }
 
-  // 若正在播放其他單句，僅在 speaking/pending 時才 cancel，並短暫避開瀏覽器 cancel 吞音競爭條件
-  const didCancel = safeCancel();
-  if (didCancel) {
-    await delay(60);
+  // 若正在播放其他單句，僅在 !skipCancel 且 speaking/pending 時才 cancel，並短暫避開瀏覽器 cancel 吞音競爭條件
+  if (!skipCancel) {
+    const didCancel = safeCancel();
+    if (didCancel) {
+      await delay(50);
+    }
   }
 
   const candidates = resolveVoiceCandidates(voiceURI);
   if (typeof onStart === 'function') onStart();
 
-  // 車用藍牙 A2DP 緩衝與日／中引擎切換延遲較高，連播時放寬至 3200ms 避免誤砍正在啟動的單字
-  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 3200 : 2200);
+  // 兼顧車用藍牙切換緩衝與壞語音快速備援切換
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 2400 : 1800);
   const maxAttempts = Math.min(candidates.length, 3);
   let lastResult = { ok: false, reason: 'no_voice' };
 
@@ -382,6 +406,7 @@ function createSilentWavBlobUrl() {
   if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
     return null;
   }
+  const webkit = isWebKitEngine();
   const sampleRate = 16000;
   const durationSec = 2;
   const numSamples = sampleRate * durationSec;
@@ -405,13 +430,14 @@ function createSilentWavBlobUrl() {
   writeStr(36, 'data');
   view.setUint32(40, dataBytes, true);
 
-  // 28 Hz 超低頻平滑正弦波（2 秒整數週期無縫接軌，振幅 ±20 / 32767 ≈ -64.3 dBFS）＋ ±1 LSB 微抖動防數位靜音偵測
-  const twoPiF = (2 * Math.PI * 28) / sampleRate;
-  for (let n = 0; n < numSamples; n++) {
-    const dither = (n & 1) === 0 ? 1 : -1;
-    const sample = Math.round(Math.sin(n * twoPiF) * 20) + dither;
-    view.setInt16(44 + n * 2, sample, true);
+  if (!webkit) {
+    // 非 WebKit（Android Chrome / 桌面）：加入極微弱 ±2 LSB 抖動避免藍牙 Silence Gate 休眠
+    for (let n = 0; n < numSamples; n++) {
+      const sample = (n & 1) === 0 ? 2 : -2;
+      view.setInt16(44 + n * 2, sample, true);
+    }
   }
+  // WebKit（iOS Safari）：維持純靜音 0，避免固定 volume=1.0 搶佔或干擾 AVSpeechSynthesizer
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
@@ -423,7 +449,7 @@ export function startBackgroundAudioAnchor() {
       if (!bgKeepaliveUrl) return;
       bgKeepaliveAudio = new Audio(bgKeepaliveUrl);
       bgKeepaliveAudio.loop = true;
-      bgKeepaliveAudio.volume = 0.25;
+      bgKeepaliveAudio.volume = isWebKitEngine() ? 0.01 : 0.05;
       bgKeepaliveAudio.setAttribute('playsinline', '');
       bgKeepaliveAudio.setAttribute('webkit-playsinline', '');
     }
@@ -578,16 +604,18 @@ function prepareChineseForSpeech(rawText) {
     .trim();
 }
 
-function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
+function speakChineseOnce(text, rate, voice, timeoutMs = 1800) {
   return new Promise((resolve) => {
     if (!isSpeechSupported()) {
       resolve({ ok: false, reason: 'unsupported' });
       return;
     }
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(prepareChineseForSpeech(text));
+    const preparedText = prepareChineseForSpeech(text);
+    const effectiveRate = resolveEffectiveRate(rate, 'zh');
+    const utterance = new SpeechSynthesisUtterance(preparedText);
     utterance.lang = voice && voice.lang ? voice.lang : 'zh-TW';
-    utterance.rate = resolveEffectiveRate(rate, 'zh');
+    utterance.rate = effectiveRate;
     utterance.pitch = 1.0;
     utterance.volume = 0.5;
     if (voice) utterance.voice = voice;
@@ -596,6 +624,7 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
     let started = false;
     let settled = false;
     let watchdog = null;
+    let endWatchdog = null;
 
     const finish = (result) => {
       if (settled) return;
@@ -603,6 +632,10 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
       if (watchdog) {
         clearTimeout(watchdog);
         watchdog = null;
+      }
+      if (endWatchdog) {
+        clearTimeout(endWatchdog);
+        endWatchdog = null;
       }
       activeUtterances.delete(utterance);
       resolve(result);
@@ -614,6 +647,15 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
         clearTimeout(watchdog);
         watchdog = null;
       }
+      const maxEndMs = Math.max(
+        5500,
+        Math.min(20000, Math.round((preparedText.length * 420) / Math.max(0.5, effectiveRate)) + 3000)
+      );
+      endWatchdog = setTimeout(() => {
+        if (!settled) {
+          finish({ ok: true, reason: 'end_fallback' });
+        }
+      }, maxEndMs);
     };
     utterance.onend = () => finish({ ok: true });
     utterance.onerror = (event) => {
@@ -638,14 +680,16 @@ function speakChineseOnce(text, rate, voice, timeoutMs = 2200) {
 }
 
 export async function speakChineseText(text, options = {}) {
-  const { rate = 1.0, timeoutMs = null } = options;
+  const { rate = 1.0, timeoutMs = null, skipCancel = false } = options;
   if (!text || !isSpeechSupported()) {
     return { ok: false, reason: 'unsupported' };
   }
-  const didCancel = safeCancel();
-  if (didCancel) await delay(60);
+  if (!skipCancel) {
+    const didCancel = safeCancel();
+    if (didCancel) await delay(50);
+  }
 
-  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 3200 : 2200);
+  const effectiveTimeout = timeoutMs || (isSequenceRunning ? 2400 : 1800);
   const candidates = getChineseVoiceCandidates();
   let lastResult = { ok: false, reason: 'no_voice' };
   for (let i = 0; i < Math.min(candidates.length, 3); i++) {
@@ -710,6 +754,7 @@ export async function playVocabSequence(items, options = {}) {
     return Math.round(baseMs * mult);
   };
 
+  const hadActiveSpeech = isSpeechSupported() && (window.speechSynthesis.speaking || window.speechSynthesis.pending);
   stopSpeech();
 
   if (!Array.isArray(items) || items.length === 0 || !isSpeechSupported()) {
@@ -719,7 +764,13 @@ export async function playVocabSequence(items, options = {}) {
 
   const myToken = ++sequenceToken;
   isSequenceRunning = true;
-  startBackgroundAudioAnchor();
+
+  // 延遲啟動背景保活音軌，確保點擊手勢優先直達 speechSynthesis.speak()（避免 iOS AVAudioSession 被搶佔）
+  setTimeout(() => {
+    if (myToken === sequenceToken && isSequenceRunning) {
+      startBackgroundAudioAnchor();
+    }
+  }, 250);
 
   let curRangeStart = Math.max(0, Math.min(Number(rangeStart) || 0, items.length - 1));
   const rawEnd = rangeEnd === null || rangeEnd === undefined ? items.length - 1 : Number(rangeEnd);
@@ -729,12 +780,27 @@ export async function playVocabSequence(items, options = {}) {
   );
   let i = Math.max(curRangeStart, Math.min(Number(startIndex) || curRangeStart, curRangeEnd));
   let round = 1;
+  let isFirstUtterance = true;
+
+  const speakWithCancelRetry = async (fn) => {
+    let res = await fn();
+    if (!res.ok && res.reason === 'canceled' && myToken === sequenceToken) {
+      const cont = await waitMs(120, myToken);
+      if (!cont) return { ok: false, reason: 'canceled' };
+      res = await fn();
+    }
+    return res;
+  };
 
   const speakJaTimes = async (text, count, pitch, item, curIdx) => {
     for (let r = 0; r < count; r++) {
       if (myToken !== sequenceToken) return false;
       if (typeof onPhaseChange === 'function') onPhaseChange('ja', item, curIdx, items.length, r + 1);
-      const res = await speakText(text, { rate: readRate(), voiceURI, pitch });
+      const skipCancelNow = isFirstUtterance;
+      isFirstUtterance = false;
+      const res = await speakWithCancelRetry(() =>
+        speakText(text, { rate: readRate(), voiceURI, pitch, skipCancel: skipCancelNow })
+      );
       if (myToken !== sequenceToken) return false;
       if (!res.ok && res.reason === 'canceled') return 'canceled';
       if (r < count - 1) {
@@ -744,6 +810,15 @@ export async function playVocabSequence(items, options = {}) {
     }
     return true;
   };
+
+  // 僅在先前確實有播放／排隊時才短暫等待 cancel 收尾；閒置啟動時保持零 await 直通 speechSynthesis.speak()
+  if (hadActiveSpeech) {
+    const ready = await waitMs(50, myToken);
+    if (!ready) {
+      if (typeof onStop === 'function') onStop();
+      return;
+    }
+  }
 
   while (myToken === sequenceToken) {
     const item = items[i];
@@ -763,8 +838,10 @@ export async function playVocabSequence(items, options = {}) {
     const jaCount = needsTwoJa ? repeats : 1;
     const jaRes = await speakJaTimes(item.kana, jaCount, itemPitch, item, i);
     if (jaRes === 'canceled') {
-      isSequenceRunning = false;
-      stopBackgroundAudioAnchor();
+      if (myToken === sequenceToken) {
+        isSequenceRunning = false;
+        stopBackgroundAudioAnchor();
+      }
       if (typeof onStop === 'function') onStop();
       return;
     }
@@ -776,7 +853,9 @@ export async function playVocabSequence(items, options = {}) {
       if (!contMid) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('zh', item, i, items.length, jaCount + 1);
-      const resZh = await speakChineseText(itemZh, { rate: readRate() });
+      const resZh = await speakWithCancelRetry(() =>
+        speakChineseText(itemZh, { rate: readRate(), skipCancel: true })
+      );
       if (myToken !== sequenceToken) break;
       if (!resZh.ok && resZh.reason === 'canceled') {
         isSequenceRunning = false;
@@ -792,7 +871,9 @@ export async function playVocabSequence(items, options = {}) {
       if (!contEx) break;
 
       if (typeof onPhaseChange === 'function') onPhaseChange('ex', item, i, items.length, jaCount + 2);
-      const resEx = await speakText(itemExample, { rate: readRate(), voiceURI, pitch: 1.0 });
+      const resEx = await speakWithCancelRetry(() =>
+        speakText(itemExample, { rate: readRate(), voiceURI, pitch: 1.0, skipCancel: true })
+      );
       if (myToken !== sequenceToken) break;
       if (!resEx.ok && resEx.reason === 'canceled') {
         isSequenceRunning = false;
