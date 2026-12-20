@@ -1,5 +1,5 @@
 /**
- * 每日 30 分鐘固定練習系統（預設 10:00–10:30）
+ * 每日 30 分鐘固定練習系統（預設 22:00–22:30）
  * - 真實有效計時（鎖屏／背景聽語音用時間戳差值精準計算，互動練習逾 45 秒自動暫停）
  * - 雙層獎勵機制：🌟 準時赴約、🔥 5 分鐘保底火苗、🏆 30 分鐘滿額大寶箱
  * - 4 段式一鍵導航菜單（暖身快篩 → 5 詞循環盲聽 → 打怪清剿 → 對話收尾）
@@ -14,9 +14,9 @@ const APP_LIVE_URL = 'https://apsice2002.github.io/jp30-life-medical/';
 const RING_RADIUS = 32;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ~201.06
 
-export function parseScheduleMinutes(hhmm = '10:00') {
+export function parseScheduleMinutes(hhmm = '22:00') {
   const m = String(hhmm || '').match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-  if (!m) return 10 * 60;
+  if (!m) return 22 * 60;
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
@@ -27,7 +27,7 @@ export function formatMinutesHHMM(totalMin) {
   return `${hh}:${mm}`;
 }
 
-export function formatScheduleRange(scheduleStart = '10:00', goalMinutes = 30) {
+export function formatScheduleRange(scheduleStart = '22:00', goalMinutes = 30) {
   const startMin = parseScheduleMinutes(scheduleStart);
   const endMin = startMin + (Number(goalMinutes) || 30);
   return `${formatMinutesHHMM(startMin)}–${formatMinutesHHMM(endMin)}`;
@@ -40,7 +40,7 @@ export function formatMmSs(totalSeconds) {
   return `${mm}:${ss}`;
 }
 
-export function getScheduleWindowStatus(scheduleStart = '10:00', goalMinutes = 30, nowDate = new Date()) {
+export function getScheduleWindowStatus(scheduleStart = '22:00', goalMinutes = 30, nowDate = new Date()) {
   const startMin = parseScheduleMinutes(scheduleStart);
   const dur = Number(goalMinutes) || 30;
   const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
@@ -74,7 +74,7 @@ function formatIcsLocalDateTime(dateObj) {
 }
 
 export function buildDailyIcsContent({
-  scheduleStart = '10:00',
+  scheduleStart = '22:00',
   goalMinutes = 30,
   appUrl = APP_LIVE_URL,
 } = {}) {
@@ -173,7 +173,8 @@ export function createHabitController(ctx) {
       appState.user.habit = {
         dailyGoalMinutes: 30,
         floorMinutes: 5,
-        scheduleStart: '10:00',
+        scheduleStart: '22:00',
+        scheduleCustomized: false,
         dailySeconds: {},
         goalRewardedDates: [],
         floorRewardedDates: [],
@@ -187,7 +188,7 @@ export function createHabitController(ctx) {
     if (!Array.isArray(h.onTimeBonusDates)) h.onTimeBonusDates = [];
     if (![15, 30, 45].includes(Number(h.dailyGoalMinutes))) h.dailyGoalMinutes = 30;
     if (!h.floorMinutes) h.floorMinutes = 5;
-    if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(String(h.scheduleStart || ''))) h.scheduleStart = '10:00';
+    if (!/^([01]\d|2[0-3]):([0-5]\d)$/.test(String(h.scheduleStart || ''))) h.scheduleStart = '22:00';
     return h;
   }
 
@@ -634,8 +635,8 @@ export function createHabitController(ctx) {
 
             <div class="habit-settings-row">
               <span class="habit-settings-label">固定時段：</span>
-              <button type="button" class="filter-pill ${h.scheduleStart === '10:00' ? 'active' : ''}" data-action="habit-set-schedule" data-time="10:00">上午 10:00</button>
               <button type="button" class="filter-pill ${h.scheduleStart === '22:00' ? 'active' : ''}" data-action="habit-set-schedule" data-time="22:00">晚上 22:00</button>
+              <button type="button" class="filter-pill ${h.scheduleStart === '10:00' ? 'active' : ''}" data-action="habit-set-schedule" data-time="10:00">上午 10:00</button>
               <input type="time" id="habit-time-input" class="habit-time-input" value="${escapeHtml(h.scheduleStart)}" aria-label="自訂每日練習開始時間" />
             </div>
 

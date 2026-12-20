@@ -3587,6 +3587,7 @@ elMain.addEventListener('click', async (e) => {
     const timeVal = actionEl.dataset.time;
     if (timeVal && /^([01]\d|2[0-3]):([0-5]\d)$/.test(timeVal)) {
       appState.user.habit.scheduleStart = timeVal;
+      appState.user.habit.scheduleCustomized = true;
       persistUser();
       await renderTodayTab();
       showToast(`⏰ 已將每日固定時段設為 ${timeVal} 開始`);
@@ -4560,6 +4561,7 @@ elMain.addEventListener('change', async (e) => {
     const val = e.target.value;
     if (/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
       appState.user.habit.scheduleStart = val;
+      appState.user.habit.scheduleCustomized = true;
       persistUser();
       await renderTodayTab();
       showToast(`⏰ 已將每日固定時段更新為 ${val} 開始`);

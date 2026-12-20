@@ -95,7 +95,8 @@ export function getDefaultState() {
     habit: {
       dailyGoalMinutes: 30, // 15 | 30 | 45
       floorMinutes: 5, // 5 分鐘保底火苗
-      scheduleStart: '10:00', // 固定時段開始時間 HH:MM（預設 10:00–10:30）
+      scheduleStart: '22:00', // 固定時段開始時間 HH:MM（預設 22:00–22:30）
+      scheduleCustomized: false,
       dailySeconds: {}, // { 'YYYY-MM-DD': seconds } 保留近 90 天
       goalRewardedDates: [], // 已領 30 分鐘達標大獎日期
       floorRewardedDates: [], // 已達 5 分鐘保底日期
@@ -380,10 +381,14 @@ function sanitizeState(raw) {
   const dailyGoalMinutes = [15, 30, 45].includes(Number(rawHabit.dailyGoalMinutes))
     ? Number(rawHabit.dailyGoalMinutes)
     : def.habit.dailyGoalMinutes;
-  const scheduleStart =
+  const scheduleCustomized = Boolean(rawHabit.scheduleCustomized);
+  let scheduleStart =
     typeof rawHabit.scheduleStart === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(rawHabit.scheduleStart)
       ? rawHabit.scheduleStart
       : def.habit.scheduleStart;
+  if (!scheduleCustomized && scheduleStart === '10:00') {
+    scheduleStart = '22:00';
+  }
   const rawDailySeconds =
     rawHabit.dailySeconds && typeof rawHabit.dailySeconds === 'object' ? rawHabit.dailySeconds : {};
   const validSecEntries = Object.entries(rawDailySeconds)
@@ -398,6 +403,7 @@ function sanitizeState(raw) {
     dailyGoalMinutes,
     floorMinutes: 5,
     scheduleStart,
+    scheduleCustomized,
     dailySeconds,
     goalRewardedDates: sanitizeDateArray(rawHabit.goalRewardedDates),
     floorRewardedDates: sanitizeDateArray(rawHabit.floorRewardedDates),
