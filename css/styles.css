@@ -996,9 +996,9 @@ a {
 }
 
 .icon-btn.flag-btn.flagged {
-  background: var(--weak-soft);
-  color: var(--weak);
-  border-color: var(--weak-border);
+  background: #FFEDD5;
+  color: #EA580C;
+  border-color: #FDBA74;
 }
 
 .vocab-text {
@@ -1326,7 +1326,7 @@ a {
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px);
 }
 
@@ -1339,7 +1339,7 @@ a {
   gap: 3px;
   padding: 4px 2px;
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   transition: color 0.15s ease;
 }
@@ -1400,7 +1400,7 @@ a {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
-  z-index: 60;
+  z-index: 120;
   text-align: center;
 }
 
@@ -2191,6 +2191,7 @@ a {
 
 .print-actions-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -2562,10 +2563,6 @@ a {
 
 
 /* 列印後「已印出（綠點 +1）」確認與高亮提醒按鈕 */
-.print-actions-row {
-  flex-wrap: wrap;
-}
-
 .btn-print-confirm {
   background: var(--done-soft);
   color: var(--done);
@@ -3049,14 +3046,6 @@ a {
    6 分頁底部導覽、完整文法解說＋變化表、例句聽讀頁與全螢幕例句區
    ========================================================================== */
 
-.bottom-nav {
-  grid-template-columns: repeat(6, 1fr);
-}
-
-.nav-item {
-  font-size: 10.5px;
-}
-
 /* 完整文法解說與變化對照表 */
 .grammar-guide-box {
   background: #F8FAFC;
@@ -3522,7 +3511,7 @@ a {
 .ac-furn-node.selected::after {
   content: '✥ 拖曳移動';
   position: absolute;
-  bottom: -14px;
+  top: -8px;
   left: 50%;
   transform: translateX(-50%);
   background: #16A34A;
@@ -4461,15 +4450,6 @@ a {
    🖥️ 全螢幕橫幅模式（Fullscreen Landscape Clinic & Town Sandbox）
    ========================================================================== */
 
-.toast {
-  z-index: 120;
-}
-
-.ac-furn-node.selected::after {
-  bottom: auto;
-  top: -8px;
-}
-
 .ac-fullscreen-overlay {
   position: fixed;
   inset: 0;
@@ -4947,12 +4927,6 @@ a {
   background: #FFE4E6;
   color: #E11D48;
   border-color: #FDA4AF;
-}
-
-.icon-btn.flag-btn.flagged {
-  background: #FFEDD5;
-  color: #EA580C;
-  border-color: #FDBA74;
 }
 
 .weak-tier-badge {
