@@ -92,6 +92,15 @@ export function getDefaultState() {
       answeredCompIds: [],
       weakGrammarIds: [],
     },
+    habit: {
+      dailyGoalMinutes: 30, // 15 | 30 | 45
+      floorMinutes: 5, // 5 分鐘保底火苗
+      scheduleStart: '10:00', // 固定時段開始時間 HH:MM（預設 10:00–10:30）
+      dailySeconds: {}, // { 'YYYY-MM-DD': seconds } 保留近 90 天
+      goalRewardedDates: [], // 已領 30 分鐘達標大獎日期
+      floorRewardedDates: [], // 已達 5 分鐘保底日期
+      onTimeBonusDates: [], // 準時在固定時段開練領獎日期
+    },
     settings: {
       showKanji: false,
       speechRate: 1.0,
@@ -361,6 +370,40 @@ function sanitizeState(raw) {
     selectedTitle: typeof rawRpg.selectedTitle === 'string' ? rawRpg.selectedTitle : '',
   };
 
+  const isDateKey = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const sanitizeDateArray = (arr) =>
+    Array.isArray(arr)
+      ? [...new Set(arr.filter(isDateKey))].sort().slice(-90)
+      : [];
+
+  const rawHabit = raw.habit && typeof raw.habit === 'object' ? raw.habit : {};
+  const dailyGoalMinutes = [15, 30, 45].includes(Number(rawHabit.dailyGoalMinutes))
+    ? Number(rawHabit.dailyGoalMinutes)
+    : def.habit.dailyGoalMinutes;
+  const scheduleStart =
+    typeof rawHabit.scheduleStart === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(rawHabit.scheduleStart)
+      ? rawHabit.scheduleStart
+      : def.habit.scheduleStart;
+  const rawDailySeconds =
+    rawHabit.dailySeconds && typeof rawHabit.dailySeconds === 'object' ? rawHabit.dailySeconds : {};
+  const validSecEntries = Object.entries(rawDailySeconds)
+    .filter(([k, v]) => isDateKey(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-90);
+  const dailySeconds = {};
+  for (const [k, v] of validSecEntries) {
+    dailySeconds[k] = Math.min(86400, Math.floor(v));
+  }
+  const habit = {
+    dailyGoalMinutes,
+    floorMinutes: 5,
+    scheduleStart,
+    dailySeconds,
+    goalRewardedDates: sanitizeDateArray(rawHabit.goalRewardedDates),
+    floorRewardedDates: sanitizeDateArray(rawHabit.floorRewardedDates),
+    onTimeBonusDates: sanitizeDateArray(rawHabit.onTimeBonusDates),
+  };
+
   return {
     version: 3,
     currentDay,
@@ -378,6 +421,7 @@ function sanitizeState(raw) {
     town: sanitizeTown(raw.town, def.town),
     battle: sanitizeBattle(raw.battle, def.battle),
     n5Progress: sanitizeN5Progress(raw.n5Progress),
+    habit,
     settings: {
       showKanji: Boolean(rawSettings.showKanji),
       speechRate,

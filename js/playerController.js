@@ -25,6 +25,10 @@ export function createPlayerController(ctx) {
     completeMicroTask,
     renderSettingsTab,
     closeModal,
+    onAudioStart,
+    onAudioFlush,
+    getFocusCountdownLabel,
+    getFocusCountdownRemainingSec,
   } = ctx;
 
   /* ==========================================================================
@@ -80,6 +84,7 @@ export function createPlayerController(ctx) {
         stopSpeech();
         releaseWakeLock();
         appState.blindPlayer.paused = true;
+        onAudioFlush?.({ keepRunning: false });
         updateBlindPlayButtons();
         if (appState.activeModal === 'fullscreen-player') renderFullscreenPlayerModal();
         try {
@@ -149,6 +154,7 @@ export function createPlayerController(ctx) {
     document.addEventListener('visibilitychange', () => {
       if (!appState.blindPlayer || appState.blindPlayer.paused) return;
       if (document.visibilityState === 'visible') {
+        onAudioFlush?.({ keepRunning: true });
         requestWakeLock();
         resumeSpeechIfPaused();
       } else {
@@ -175,6 +181,7 @@ export function createPlayerController(ctx) {
     stopSpeech();
     releaseWakeLock();
     clearMediaSession();
+    onAudioFlush?.({ keepRunning: false });
     appState.playingVocabId = null;
     appState.blindPlayer = null;
     elPlayerBanner.classList.add('hidden');
@@ -452,6 +459,9 @@ export function createPlayerController(ctx) {
             <button type="button" class="fs-opt-chip ${rate !== 1.0 ? 'active' : ''}" data-modal-action="fs-toggle-rate">
               ${getSpeechRateMeta(rate).short}
             </button>
+            <button type="button" id="fs-timer-chip" class="fs-opt-chip ${(getFocusCountdownRemainingSec?.() || 0) > 0 ? 'active' : ''}" data-modal-action="fs-cycle-timer">
+              ${getFocusCountdownLabel ? getFocusCountdownLabel() : '⏱ 不定時'}
+            </button>
           </div>
           ${chunkBarHtml}
         </div>
@@ -524,6 +534,7 @@ export function createPlayerController(ctx) {
     elPlayerBanner.classList.remove('hidden');
     updateBlindPlayButtons();
     requestWakeLock();
+    onAudioStart?.();
 
     if (appState.activeModal === 'fullscreen-player') {
       renderFullscreenPlayerModal();
@@ -614,6 +625,7 @@ export function createPlayerController(ctx) {
       onComplete: () => {
         releaseWakeLock();
         clearMediaSession();
+        onAudioFlush?.({ keepRunning: false });
         appState.playingVocabId = null;
         if (appState.blindPlayer) {
           appState.blindPlayer.paused = true;
@@ -627,6 +639,7 @@ export function createPlayerController(ctx) {
         showToast('本輪連續聽力播放完畢 🎧');
       },
       onStop: () => {
+        onAudioFlush?.({ keepRunning: false });
         updateBlindPlayButtons();
       },
     });

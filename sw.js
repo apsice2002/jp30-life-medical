@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp30-cache-v2';
+const CACHE_NAME = 'jp30-cache-v3';
 
 const CORE_ASSETS = [
   './',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './assets/icon-512.png',
   './data/syllabus.json',
   './js/app.js',
+  './js/habitController.js',
   './js/playerController.js',
   './js/townController.js',
   './js/battleController.js',

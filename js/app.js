@@ -66,6 +66,7 @@ import { createPlayerController } from './playerController.js';
 import { createTownController } from './townController.js';
 import { createBattleController } from './battleController.js';
 import { createPrintController } from './printController.js';
+import { createHabitController } from './habitController.js';
 import {
   analyzeMorae,
   classifyVocab,
@@ -534,6 +535,30 @@ function toggleDayCheckin(dayNum) {
    ========================================================================== */
 
 const {
+  startAudioStudySession,
+  flushAudioStudySession,
+  markInteractiveStudyActivity,
+  getTodayStudySeconds,
+  startFocusCountdown,
+  stopFocusCountdown,
+  cycleFocusCountdown,
+  getFocusCountdownRemainingSec,
+  getFocusCountdownLabel,
+  downloadDailyIcs,
+  renderHabitCoachCardHtml,
+} = createHabitController({
+  appState,
+  escapeHtml,
+  showToast,
+  persistUser,
+  touchActivityAndNotify,
+  getWeakLevel,
+  getDayTasks,
+  stopBlindPlayback: () => stopBlindPlayback(),
+  renderTodayTab: () => renderTodayTab(),
+});
+
+const {
   BLIND_CHUNK_SIZE,
   releaseWakeLock,
   shuffleItems,
@@ -565,6 +590,10 @@ const {
   completeMicroTask,
   renderSettingsTab: () => renderSettingsTab(),
   closeModal: () => closeModal(),
+  onAudioStart: () => startAudioStudySession(),
+  onAudioFlush: (opts) => flushAudioStudySession(opts),
+  getFocusCountdownLabel: () => getFocusCountdownLabel(),
+  getFocusCountdownRemainingSec: () => getFocusCountdownRemainingSec(),
 });
 
 const {
@@ -1074,6 +1103,9 @@ async function renderTodayTab() {
   const bossMeta = getMonsterById(bossTargetId);
 
   elMain.innerHTML = `
+    <!-- ⏰ 每日 30 分鐘固定練習能量環與一鍵導航（預設 10:00–10:30） -->
+    ${renderHabitCoachCardHtml(dayData)}
+
     <!-- 頂部動物森友會 3D 微縮診所＆小鎮互動舞台 -->
     ${renderAdventurerCardHtml()}
 
@@ -2003,6 +2035,7 @@ function openTriageModal(items, title = '今日單字快篩') {
     stopSpeech();
     releaseWakeLock();
     appState.blindPlayer.paused = true;
+    flushAudioStudySession({ keepRunning: false });
     updateBlindPlayButtons();
   }
   appState.activeModal = 'triage';
@@ -2846,6 +2879,7 @@ elModalRoot.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-modal-action]');
   if (!el) return;
   const act = el.dataset.modalAction;
+  markInteractiveStudyActivity();
 
   if (act === 'close' || act === 'close-quiz' || act === 'close-chest') {
     closeModal();
@@ -3015,6 +3049,17 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'fs-cycle-timer' && appState.blindPlayer) {
+    const mins = cycleFocusCountdown();
+    renderFullscreenPlayerModal();
+    showToast(
+      mins > 0
+        ? `⏱ 已設定 ${mins} 分鐘定時結束（時間到自動結算進今日能量環）`
+        : '⏱ 已取消定時器'
+    );
+    return;
+  }
+
   if (act === 'fs-prev' && appState.blindPlayer) {
     const bp = appState.blindPlayer;
     let prevIdx;
@@ -3048,6 +3093,7 @@ elModalRoot.addEventListener('click', async (e) => {
       stopSpeech();
       releaseWakeLock();
       appState.blindPlayer.paused = true;
+      flushAudioStudySession({ keepRunning: false });
       updateBlindPlayButtons();
       renderFullscreenPlayerModal();
     }
@@ -3109,6 +3155,7 @@ elModalRoot.addEventListener('click', async (e) => {
       if (cur) {
         tm.decisions[cur.id] = lv;
         setWeakVocabLevel(cur.id, lv, { silent: true });
+        markInteractiveStudyActivity(5);
         updateHeaderAndBadges();
       }
       tm.index += 1;
@@ -3465,6 +3512,98 @@ elMain.addEventListener('click', async (e) => {
   const actionEl = e.target.closest('[data-action]');
   if (!actionEl) return;
   const action = actionEl.dataset.action;
+  markInteractiveStudyActivity();
+
+  if (action === 'habit-next-step' || action === 'habit-run-stage') {
+    const stage = actionEl.dataset.stage || 'triage';
+    const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
+    if (!dayData) return;
+
+    // 點擊頂部一鍵開始鈕時，若尚未啟動倒數就自動幫忙啟動剩餘分鐘數番茄鐘
+    if (action === 'habit-next-step' && getFocusCountdownRemainingSec() <= 0) {
+      const h = appState.user.habit;
+      const goalSec = (h?.dailyGoalMinutes || 30) * 60;
+      const todaySec = getTodayStudySeconds();
+      const remMins = todaySec < goalSec ? Math.max(5, Math.ceil((goalSec - todaySec) / 60)) : h?.dailyGoalMinutes || 30;
+      startFocusCountdown(remMins);
+      showToast(`🍅 已自動開啟 ${remMins} 分鐘專注倒數！`);
+    }
+
+    if (stage === 'triage') {
+      openTriageModal(dayData.vocab, `Day ${dayData.day} 單字快篩`);
+    } else if (stage === 'listen') {
+      const veryList = dayData.vocab.filter((v) => getWeakLevel(v.id) === 2);
+      const playlist = veryList.length > 0 ? veryList : dayData.vocab;
+      appState.user.settings.blindChunkLoop = true;
+      persistUser();
+      startBlindPlayback(playlist, { chunkLoop: true });
+    } else if (stage === 'battle') {
+      await loadAllAvailableDays();
+      const weakToday = dayData.vocab.filter((v) => getWeakLevel(v.id) > 0);
+      if (weakToday.length > 0) {
+        startQuizModal('weak', weakToday, getAllLoadedVocab());
+      } else {
+        await startBattleModal({
+          mode: 'daily',
+          style: 'mixed',
+          targetVocab: dayData.vocab,
+          distractorPool: getAllLoadedVocab(),
+          grammarPool: dayData.grammarQuizzes || getAllLoadedGrammarQuizzes(),
+        });
+      }
+    } else if (stage === 'dialogue') {
+      if (Array.isArray(dayData.dialogues) && dayData.dialogues.length > 0) {
+        startDialoguePlayback(dayData.dialogues[0]);
+      } else {
+        const sec = document.getElementById('ai-practice-section');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    return;
+  }
+
+  if (action === 'habit-toggle-countdown') {
+    if (getFocusCountdownRemainingSec() > 0) {
+      stopFocusCountdown();
+      showToast('已取消本次倒數計時（已累計的秒數仍保留在能量環）');
+    } else {
+      const h = appState.user.habit;
+      const goalSec = (h?.dailyGoalMinutes || 30) * 60;
+      const todaySec = getTodayStudySeconds();
+      const mins = todaySec < goalSec ? Math.max(5, Math.ceil((goalSec - todaySec) / 60)) : h?.dailyGoalMinutes || 30;
+      startFocusCountdown(mins);
+      playBubblePop();
+      showToast(`🍅 已開始 ${mins}:00 專注倒數！時間到會語音祝賀並自動記帳`);
+    }
+    return;
+  }
+
+  if (action === 'habit-download-ics') {
+    downloadDailyIcs();
+    return;
+  }
+
+  if (action === 'habit-set-schedule') {
+    const timeVal = actionEl.dataset.time;
+    if (timeVal && /^([01]\d|2[0-3]):([0-5]\d)$/.test(timeVal)) {
+      appState.user.habit.scheduleStart = timeVal;
+      persistUser();
+      await renderTodayTab();
+      showToast(`⏰ 已將每日固定時段設為 ${timeVal} 開始`);
+    }
+    return;
+  }
+
+  if (action === 'habit-set-goal') {
+    const mins = Number(actionEl.dataset.min);
+    if ([15, 30, 45].includes(mins)) {
+      appState.user.habit.dailyGoalMinutes = mins;
+      persistUser();
+      await renderTodayTab();
+      showToast(`🎯 已將每日練習目標設為 ${mins} 分鐘`);
+    }
+    return;
+  }
 
   if (action === 'tap-adventurer') {
     triggerVillagerGreeting();
@@ -3684,6 +3823,7 @@ elMain.addEventListener('click', async (e) => {
 
   // ✍️ B2 今日 N5 助詞／文法即時作答
   if (action === 'answer-n5-grammar') {
+    markInteractiveStudyActivity(15);
     const gqId = actionEl.dataset.gqId;
     const optIdx = Number(actionEl.dataset.opt);
     const dayData = appState.daysCache.get(appState.user.currentDay);
@@ -3731,6 +3871,7 @@ elMain.addEventListener('click', async (e) => {
 
   // 📝 B3 對話／短段落理解測驗即時作答
   if (action === 'answer-dialogue-comp') {
+    markInteractiveStudyActivity(15);
     const dlgId = actionEl.dataset.dlgId;
     const cqId = actionEl.dataset.cqId;
     const optIdx = Number(actionEl.dataset.opt);
@@ -4415,6 +4556,14 @@ elMain.addEventListener('change', async (e) => {
     appState.user.settings.voiceURI = e.target.value;
     persistUser();
     showToast('已更新語音引擎設定');
+  } else if (e.target.id === 'habit-time-input') {
+    const val = e.target.value;
+    if (/^([01]\d|2[0-3]):([0-5]\d)$/.test(val)) {
+      appState.user.habit.scheduleStart = val;
+      persistUser();
+      await renderTodayTab();
+      showToast(`⏰ 已將每日固定時段更新為 ${val} 開始`);
+    }
   }
 });
 
