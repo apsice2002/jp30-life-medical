@@ -67,6 +67,7 @@ import { createTownController } from './townController.js';
 import { createBattleController } from './battleController.js';
 import { createPrintController } from './printController.js';
 import { createHabitController } from './habitController.js';
+import { createClinicPetController } from './clinicPetController.js';
 import {
   analyzeMorae,
   classifyVocab,
@@ -597,6 +598,39 @@ const {
 });
 
 const {
+  applyThemeToDocument,
+  cycleThemeMode,
+  getThemeModeLabel,
+  interactWithPet,
+  evolvePet,
+  getPetBattleBonus,
+  consumePetSupportCharge,
+  awardBattleFoodDrop,
+  renderClinicPetStageHtml,
+  openPetShopModal,
+  openPatientConsultModal,
+  openClinicLogModal,
+  handleClinicPetModalAction,
+} = createClinicPetController({
+  appState,
+  elModalRoot,
+  escapeHtml,
+  showToast,
+  persistUser,
+  touchActivityAndNotify,
+  handleSpeakSingle: (...args) => handleSpeakSingle(...args),
+  renderTodayTab: () => renderTodayTab(),
+  markInteractiveStudyActivity: (secs) => markInteractiveStudyActivity(secs),
+});
+
+applyThemeToDocument();
+if (typeof setInterval !== 'undefined') {
+  setInterval(() => {
+    applyThemeToDocument();
+  }, 5 * 60 * 1000);
+}
+
+const {
   getCurrentZone,
   getZonePlacements,
   inspectNearestFurniture,
@@ -605,11 +639,9 @@ const {
   switchTownZone,
   stopTownWalkLoop,
   ensureTownWalkLoop,
-  initTownStageInteractions,
   openTownFullscreen,
   closeTownFullscreen,
   renderTownFullscreen,
-  renderAdventurerCardHtml,
 } = createTownController({
   appState,
   elTownFsRoot,
@@ -625,6 +657,7 @@ const {
   startQuizModal,
   playCurrentQuizAudio,
   castBattleUltimate,
+  usePetBattleSupport,
   submitQuizAnswer,
   nextQuizStep,
   openChestModal,
@@ -643,6 +676,9 @@ const {
   completeMicroTask,
   stopBlindPlayback: () => stopBlindPlayback(),
   stopTownWalkLoop: () => stopTownWalkLoop(),
+  getPetBattleBonus: () => getPetBattleBonus(),
+  consumePetSupportCharge: () => consumePetSupportCharge(),
+  awardBattleFoodDrop: (won, isBoss) => awardBattleFoodDrop(won, isBoss),
 });
 
 const {
@@ -1106,8 +1142,8 @@ async function renderTodayTab() {
     <!-- ⏰ 每日 30 分鐘固定練習能量環與一鍵導航（預設 10:00–10:30） -->
     ${renderHabitCoachCardHtml(dayData)}
 
-    <!-- 頂部動物森友會 3D 微縮診所＆小鎮互動舞台 -->
-    ${renderAdventurerCardHtml()}
+    <!-- 🏮 暖木深夜小診所＆擬真電子雞夥伴互動主舞台（內含今日候診室新病人） -->
+    ${renderClinicPetStageHtml(dayData)}
 
     <!-- ⚡ 每日 4 格微任務 XP 條 -->
     ${renderDailyQuestsHtml(dayNum)}
@@ -1323,7 +1359,6 @@ async function renderTodayTab() {
   `;
 
   updateBlindPlayButtons();
-  initTownStageInteractions();
 }
 
 function getFilteredVocabList() {
@@ -1728,6 +1763,16 @@ function renderSettingsTab() {
           </div>
           <button type="button" class="btn btn-secondary" data-action="setting-toggle-rate">
             ${getSpeechRateMeta(rate).short}
+          </button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">外觀主題</div>
+            <div class="setting-hint">預設 21:00–06:00 自動開啟護眼「深夜暖燈」模式</div>
+          </div>
+          <button type="button" class="btn btn-secondary" data-action="toggle-theme">
+            ${escapeHtml(getThemeModeLabel(appState.user.settings.themeMode || 'auto'))}
           </button>
         </div>
 
@@ -3385,6 +3430,22 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'open-pet-shop-from-battle') {
+    closeModal();
+    await renderCurrentTab();
+    openPetShopModal('feed');
+    return;
+  }
+
+  if (act === 'battle-pet-support') {
+    usePetBattleSupport();
+    return;
+  }
+
+  if (handleClinicPetModalAction(act, el)) {
+    return;
+  }
+
   if (act === 'dex-challenge-boss') {
     const bossId = el.dataset.bossId;
     await loadAllAvailableDays();
@@ -3513,6 +3574,41 @@ elMain.addEventListener('click', async (e) => {
   if (!actionEl) return;
   const action = actionEl.dataset.action;
   markInteractiveStudyActivity();
+
+  if (action === 'toggle-theme') {
+    cycleThemeMode();
+    await renderCurrentTab();
+    return;
+  }
+
+  if (action === 'pet-interact') {
+    interactWithPet();
+    return;
+  }
+
+  if (action === 'pet-evolve-stage') {
+    const res = evolvePet();
+    if (res.ok) {
+      openPetShopModal('evo');
+      await renderTodayTab();
+    }
+    return;
+  }
+
+  if (action === 'open-pet-shop') {
+    openPetShopModal('feed');
+    return;
+  }
+
+  if (action === 'open-patient-consult') {
+    openPatientConsultModal(actionEl.dataset.caseId);
+    return;
+  }
+
+  if (action === 'open-clinic-log') {
+    openClinicLogModal();
+    return;
+  }
 
   if (action === 'habit-next-step' || action === 'habit-run-stage') {
     const stage = actionEl.dataset.stage || 'triage';

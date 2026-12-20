@@ -32,6 +32,9 @@ export function createBattleController(ctx) {
     completeMicroTask,
     stopBlindPlayback,
     stopTownWalkLoop,
+    getPetBattleBonus,
+    consumePetSupportCharge,
+    awardBattleFoodDrop,
   } = ctx;
 
   function clearQuizTimer() {
@@ -69,7 +72,17 @@ export function createBattleController(ctx) {
       return;
     }
 
-    const perks = getEquipmentPerks(appState.user.rpg.equipped);
+    const equipPerks = getEquipmentPerks(appState.user.rpg.equipped);
+    const petBonus = getPetBattleBonus?.() || {};
+    const perks = {
+      ...equipPerks,
+      extraHeart: (equipPerks.extraHeart || 0) + (petBonus.extraHeart || 0),
+      timerSec: (equipPerks.timerSec || 0) + (petBonus.timerSec || 0),
+      critSec: (equipPerks.critSec || 0) + (petBonus.critSec || 0),
+      startUlt: (equipPerks.startUlt || 0) + (petBonus.startUlt || 0),
+      coinPct: (equipPerks.coinPct || 0) + (petBonus.coinPct || 0),
+      xpPct: (equipPerks.xpPct || 0) + (petBonus.xpPct || 0),
+    };
     const monster = pickBattleMonster({
       mode,
       style,
@@ -81,6 +94,12 @@ export function createBattleController(ctx) {
     const maxTime = 12 + perks.timerSec;
     const critWindow = 3.8 + perks.critSec;
 
+    const firstElim = [];
+    if ((petBonus.autoEliminate || 0) > 0 && questions[0]?.options) {
+      const wrongIdx = questions[0].options.findIndex((o) => !o.isCorrect);
+      if (wrongIdx >= 0) firstElim.push(wrongIdx);
+    }
+
     appState.activeModal = 'quiz';
     appState.quiz = {
       mode,
@@ -91,8 +110,11 @@ export function createBattleController(ctx) {
       hearts: maxHearts,
       maxHearts,
       ultCharge: Math.min(3, perks.startUlt),
-      eliminatedIndices: [],
+      eliminatedIndices: firstElim,
       perks,
+      petSupportLeft: petBonus.supportCharges || 0,
+      petLabel: petBonus.petLabel || '',
+      droppedFood: null,
       maxTime,
       critWindow,
       questionStartedAt: Date.now(),
@@ -196,6 +218,28 @@ export function createBattleController(ctx) {
     if (arena) {
       spawnFloatingText(arena, '✨ 名醫聽診！排除 2 錯項 ＋1 ❤️', 'crit', 50, 38);
     }
+  }
+
+  function usePetBattleSupport() {
+    const quiz = appState.quiz;
+    if (!quiz || quiz.answered || (quiz.petSupportLeft || 0) <= 0) return;
+    const current = quiz.questions[quiz.index];
+    if (!current || !Array.isArray(current.options)) return;
+    const candidates = current.options
+      .map((opt, idx) => ({ opt, idx }))
+      .filter((x) => !x.opt.isCorrect && !quiz.eliminatedIndices.includes(x.idx));
+    if (candidates.length === 0) {
+      showToast('這題已經刪無可刪囉！');
+      return;
+    }
+    const consumed = consumePetSupportCharge ? consumePetSupportCharge() : true;
+    if (!consumed) return;
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+    quiz.eliminatedIndices.push(target.idx);
+    quiz.petSupportLeft = Math.max(0, (quiz.petSupportLeft || 1) - 1);
+    playComboChime(6);
+    renderQuizModal();
+    showToast(`🐾 ${quiz.petLabel || '夥伴'}支援發動！已幫你刪去 1 個錯誤選項 🔍`);
   }
 
   function submitQuizAnswer(optIndex) {
@@ -369,6 +413,7 @@ export function createBattleController(ctx) {
       if (m.isBoss && !appState.user.battle.bossesCleared.includes(m.id)) {
         appState.user.battle.bossesCleared.push(m.id);
       }
+      quiz.droppedFood = awardBattleFoodDrop?.(true, Boolean(m.isBoss)) || null;
     } else {
       // 即使惜敗也給予鼓勵參加獎
       quiz.earnedCoins = Math.max(15, quiz.score * 10);
@@ -434,6 +479,11 @@ export function createBattleController(ctx) {
                 ${quiz.newlyCaptured ? `<span class="n5-gq-tag">📖 新收服：${escapeHtml(m.kanji)}！</span>` : ''}
               </div>
               ${
+                quiz.droppedFood
+                  ? `<div class="quiz-feedback-box ok" style="margin-bottom:10px;">🎁 戰利品掉落：<strong>${quiz.droppedFood.emoji} ${escapeHtml(quiz.droppedFood.nameZh)}（${escapeHtml(quiz.droppedFood.kana)}）</strong> 已放進夥伴零食袋！</div>`
+                  : ''
+              }
+              ${
                 quiz.mode === 'weak' && (quiz.masteredCount > 0 || demotedCnt > 0)
                   ? `<div class="quiz-feedback-box ok" style="margin-bottom:12px;">📦 記憶盒晉升成果：${demotedCnt > 0 ? `<strong>${demotedCnt} 詞</strong>從 🔴非常不熟 降為 🟠很不熟` : ''}${demotedCnt > 0 && quiz.masteredCount > 0 ? '、' : ''}${quiz.masteredCount > 0 ? `<strong>${quiz.masteredCount} 詞</strong>徹底畢業移出 🟢` : ''}！</div>`
                   : won
@@ -446,8 +496,8 @@ export function createBattleController(ctx) {
                   : ''
               }
               <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-secondary" style="flex:1;" data-modal-action="open-shop-from-battle">🏪 去買傢俱</button>
-                <button type="button" class="btn btn-primary" style="flex:1;" data-modal-action="close-quiz">返回小鎮</button>
+                <button type="button" class="btn btn-secondary" style="flex:1;" data-modal-action="open-pet-shop-from-battle">🍙 去餵夥伴</button>
+                <button type="button" class="btn btn-primary" style="flex:1;" data-modal-action="close-quiz">返回診所</button>
               </div>
             </div>
           </div>
@@ -614,6 +664,17 @@ export function createBattleController(ctx) {
             </button>
             <span class="combo-pill">🔥 ${quiz.combo}</span>
           </div>
+          ${
+            (quiz.petSupportLeft || 0) > 0 && !quiz.answered
+              ? `
+            <div style="display:flex;justify-content:flex-end;margin:-4px 0 6px;">
+              <button type="button" class="ac-mini-icon-btn" style="background:#FEF3C7;color:#92400E;border-color:#F59E0B;" data-modal-action="battle-pet-support">
+                🐾 ${escapeHtml(quiz.petLabel || '夥伴')}支援：🔍 刪1錯選項（剩 ${quiz.petSupportLeft} 次）
+              </button>
+            </div>
+          `
+              : ''
+          }
 
           <div class="quiz-timer-track">
             <div class="quiz-timer-fill" id="quiz-timer-fill" style="width:${Math.round((quiz.timeLeft / maxT) * 100)}%"></div>
@@ -720,6 +781,7 @@ export function createBattleController(ctx) {
     startQuizModal,
     playCurrentQuizAudio,
     castBattleUltimate,
+    usePetBattleSupport,
     submitQuizAnswer,
     nextQuizStep,
     openChestModal,

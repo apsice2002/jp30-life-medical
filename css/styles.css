@@ -3,16 +3,16 @@
    ========================================================================== */
 
 :root {
-  --bg-outer: #E9EEF2;
-  --bg-page: #F6F8FA;
-  --surface: #FFFFFF;
-  --surface-subtle: #F1F5F8;
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
+  --bg-outer: #EFE6D8;
+  --bg-page: #FAF5EB;
+  --surface: #FFFDF8;
+  --surface-subtle: #F3EBD9;
+  --border: rgba(92, 61, 46, 0.13);
+  --border-strong: rgba(92, 61, 46, 0.24);
 
-  --ink: #17212B;
-  --ink-secondary: #4B5B6B;
-  --ink-muted: #708090;
+  --ink: #35271E;
+  --ink-secondary: #624D3F;
+  --ink-muted: #867060;
 
   /* 軌道 A：生活（和風藍靛） */
   --life: #245580;
@@ -35,17 +35,17 @@
 
   --accent: #0F766E;
   --accent-dark: #115E59;
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+  --shadow-sm: 0 2px 6px rgba(92, 61, 46, 0.08);
+  --shadow-md: 0 6px 18px rgba(92, 61, 46, 0.1);
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
 
   --header-h: 102px;
   --nav-h: 66px;
-  --font-sans: 'Noto Sans TC', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'PingFang TC', sans-serif;
-  --font-jp: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+  --font-sans: 'Zen Maru Gothic', 'Noto Sans TC', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'PingFang TC', sans-serif;
+  --font-jp: 'Zen Maru Gothic', 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
 }
 
 *,
@@ -5639,3 +5639,755 @@ a {
   border-radius: 4px;
 }
 
+/* ==========================================================================
+   🏮 22:00 暖木深夜小診所｜擬真電子雞夥伴｜飼料商店｜病患聽力問診＆明信片
+   ========================================================================== */
+
+@keyframes petEggWiggle {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(-4deg) translateY(-2px); }
+  75% { transform: rotate(4deg) translateY(-2px); }
+}
+
+@keyframes petMoodFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.pet-egg-wiggle {
+  animation: petEggWiggle 2.8s ease-in-out infinite;
+  transform-origin: 70px 112px;
+}
+
+.pet-mood-float {
+  animation: petMoodFloat 2.2s ease-in-out infinite;
+}
+
+.clinic-pet-card {
+  background: var(--surface);
+  border: 1.5px solid #DFC9A8;
+  border-radius: 20px;
+  padding: 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 5px 16px rgba(92, 61, 46, 0.1);
+}
+
+.clinic-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.clinic-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.clinic-coin-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
+}
+
+.clinic-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.clinic-mini-btn {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 0 rgba(92, 61, 46, 0.14);
+}
+
+.clinic-mini-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(92, 61, 46, 0.14);
+}
+
+.pet-scene-box {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  height: 150px;
+  border: 1.5px solid #C9AE8A;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.pet-scene-box.is-night {
+  border-color: #475569;
+}
+
+.clinic-bg-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.pet-stage-info-left {
+  position: relative;
+  z-index: 2;
+  padding: 10px 11px;
+  max-width: 56%;
+  margin-bottom: 6px;
+}
+
+.pet-stage-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  background: rgba(255, 253, 248, 0.94);
+  color: #35271E;
+  border: 1px solid rgba(92, 61, 46, 0.2);
+}
+
+.pet-stage-sub {
+  font-size: 11px;
+  font-weight: 800;
+  margin-top: 4px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  display: inline-block;
+  background: rgba(255, 253, 248, 0.88);
+  color: #624D3F;
+}
+
+.pet-status-note {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 4px;
+  line-height: 1.35;
+  padding: 4px 7px;
+  border-radius: 9px;
+  background: rgba(255, 253, 248, 0.92);
+  color: #4A3525;
+}
+
+.pet-sprite-btn {
+  position: relative;
+  z-index: 2;
+  width: 136px;
+  height: 126px;
+  margin-right: 12px;
+  margin-bottom: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+
+.pet-sprite-btn:active {
+  transform: scale(0.92) translateY(3px);
+}
+
+.pet-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pet-speech-bubble {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  max-width: 185px;
+  background: #FFFDF8;
+  color: #35271E;
+  border: 2px solid #F59E0B;
+  border-radius: 13px;
+  padding: 5px 9px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.pet-bubble-kana {
+  font-family: var(--font-jp);
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+.pet-bubble-zh {
+  font-size: 10.5px;
+  color: #624D3F;
+}
+
+.pet-evolve-banner {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+  border: 1.5px solid #F59E0B;
+  color: #78350F;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 3px 0 rgba(217, 119, 6, 0.35);
+}
+
+.pet-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.pet-vital-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-secondary);
+  margin-bottom: 3px;
+}
+
+.pet-vital-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.pet-vital-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.pet-vital-fill.hunger {
+  background: #F59E0B;
+}
+
+.pet-vital-fill.energy {
+  background: #0D9488;
+}
+
+.pet-vital-fill.bond {
+  background: #EC4899;
+}
+
+.pet-vital-fill.low {
+  background: #E11D48;
+}
+
+.clinic-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.clinic-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 7px 5px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 0 rgba(92, 61, 46, 0.14);
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.clinic-action-btn small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.clinic-action-btn.primary {
+  background: linear-gradient(180deg, #FEF3C7, #FDE68A);
+  color: #78350F;
+  border-color: #F59E0B;
+}
+
+.waiting-room-strip {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #FFF7ED, #FFEDD5);
+  border: 1.5px solid #FB923C;
+  text-align: left;
+  box-shadow: 0 3px 0 rgba(234, 88, 12, 0.18);
+}
+
+.waiting-room-strip.healed {
+  background: var(--done-soft);
+  border-color: var(--done-border);
+  box-shadow: none;
+}
+
+.waiting-portrait {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.patient-portrait-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.waiting-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.waiting-tag-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.waiting-badge {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.waiting-badge.new {
+  background: #EA580C;
+  color: #FFFFFF;
+}
+
+.waiting-badge.done {
+  background: #16A34A;
+  color: #FFFFFF;
+}
+
+.waiting-reward {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #9A3412;
+}
+
+.waiting-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.waiting-desc {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.waiting-arrow {
+  font-size: 20px;
+  font-weight: 900;
+  color: #EA580C;
+}
+
+/* 飼料商店＆夥伴養成 Modal */
+.pet-modal-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+}
+
+.pet-modal-hero.is-night {
+  background: #1F2937;
+  border-color: #475569;
+}
+
+.pet-modal-avatar {
+  width: 84px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.pet-modal-stats {
+  flex: 1;
+  min-width: 0;
+}
+
+.pet-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.food-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  text-align: center;
+}
+
+.food-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.food-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #CCFBF1;
+  color: #0F766E;
+}
+
+.food-count-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.food-emoji {
+  font-size: 30px;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.food-kana {
+  font-family: var(--font-jp);
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.food-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.food-effect {
+  font-size: 10px;
+  color: var(--ink-muted);
+  min-height: 28px;
+}
+
+.food-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.evo-panel {
+  margin-top: 8px;
+}
+
+.evo-branch-box {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.evo-branch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.evo-perk-card {
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* 病患問診＆明信片日誌 Modal */
+.consult-patient-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.consult-dialog-box {
+  padding: 11px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1.5px solid var(--border-strong);
+  margin-bottom: 10px;
+}
+
+.consult-jp {
+  font-family: var(--font-jp);
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.consult-zh {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+}
+
+.consult-hidden-hint {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  padding: 10px 4px;
+  text-align: center;
+}
+
+.consult-q-label {
+  font-size: 13.5px;
+  font-weight: 900;
+  margin-bottom: 7px;
+}
+
+.consult-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.postcard-card {
+  position: relative;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+  border: 2px dashed #D97706;
+  color: #35271E;
+}
+
+.postcard-stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1.5px solid #B45309;
+  color: #92400E;
+  background: #FFFDF8;
+}
+
+.postcard-msg {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 253, 248, 0.85);
+}
+
+.consult-reward-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--done-soft);
+  color: var(--done);
+  border: 1px solid var(--done-border);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.clinic-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.clinic-log-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.clinic-log-item.done {
+  background: var(--done-soft);
+  border-color: var(--done-border);
+}
+
+/* 任天堂立體按鍵手感 */
+.btn-primary,
+.btn-secondary {
+  box-shadow: 0 3px 0 rgba(53, 39, 30, 0.14);
+}
+
+.btn-primary:active,
+.btn-secondary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(53, 39, 30, 0.14);
+}
+
+/* ==========================================================================
+   🌙 21:00–06:00 深夜暖燈護眼模式（僅螢幕生效，不影響 A4 列印）
+   ========================================================================== */
+
+@media screen {
+  html[data-theme="night"] {
+    --bg-outer: #0E1525;
+    --bg-page: #182030;
+    --surface: #222C40;
+    --surface-subtle: #2C3850;
+    --border: rgba(251, 191, 36, 0.16);
+    --border-strong: rgba(251, 191, 36, 0.28);
+
+    --ink: #F8F3E8;
+    --ink-secondary: #D4C8B5;
+    --ink-muted: #9BA7BE;
+
+    --life: #7DD3FC;
+    --life-soft: rgba(56, 189, 248, 0.16);
+    --life-border: rgba(125, 211, 252, 0.34);
+
+    --med: #5EEAD4;
+    --med-soft: rgba(20, 184, 166, 0.18);
+    --med-border: rgba(94, 234, 212, 0.34);
+
+    --done: #86EFAC;
+    --done-soft: rgba(34, 197, 94, 0.16);
+    --done-border: rgba(134, 239, 172, 0.32);
+
+    --weak: #FCA5A5;
+    --weak-soft: rgba(244, 63, 94, 0.18);
+    --weak-border: rgba(252, 165, 165, 0.32);
+  }
+
+  html[data-theme="night"] .sticky-header,
+  html[data-theme="night"] .bottom-nav {
+    background: rgba(24, 32, 48, 0.94);
+    border-color: rgba(251, 191, 36, 0.18);
+  }
+
+  html[data-theme="night"] .card,
+  html[data-theme="night"] .hero-card,
+  html[data-theme="night"] .vocab-entry-card,
+  html[data-theme="night"] .toolbar-card,
+  html[data-theme="night"] .dialogue-card,
+  html[data-theme="night"] .pattern-card,
+  html[data-theme="night"] .n5-grammar-card,
+  html[data-theme="night"] .daily-quests-card,
+  html[data-theme="night"] .clinic-pet-card,
+  html[data-theme="night"] .modal-sheet,
+  html[data-theme="night"] .ai-card,
+  html[data-theme="night"] .shadow-item {
+    background: #222C40;
+    border-color: rgba(251, 191, 36, 0.2);
+    color: #F8F3E8;
+  }
+
+  html[data-theme="night"] .habit-coach-card {
+    background: linear-gradient(180deg, #252E42 0%, #1F2A3E 100%);
+    border-color: rgba(251, 191, 36, 0.38);
+  }
+
+  html[data-theme="night"] .habit-coach-card.is-golden-window {
+    background: linear-gradient(180deg, #3B2F1E 0%, #2B241A 100%);
+    border-color: #F59E0B;
+  }
+
+  html[data-theme="night"] .habit-util-btn,
+  html[data-theme="night"] .habit-stage-pill,
+  html[data-theme="night"] .habit-time-input,
+  html[data-theme="night"] .select-input,
+  html[data-theme="night"] .search-input,
+  html[data-theme="night"] .vocab-item,
+  html[data-theme="night"] .sentence-card {
+    background: #2A354A;
+    color: #F8F3E8;
+    border-color: rgba(251, 191, 36, 0.22);
+  }
+
+  html[data-theme="night"] .vocab-item.medical,
+  html[data-theme="night"] .sentence-card.medical {
+    background: #1C313A;
+    border-color: rgba(94, 234, 212, 0.3);
+  }
+
+  html[data-theme="night"] .waiting-room-strip {
+    background: linear-gradient(135deg, #3B2B1E, #4A321F);
+    border-color: #F59E0B;
+  }
+
+  html[data-theme="night"] .waiting-reward {
+    color: #FDE68A;
+  }
+
+  html[data-theme="night"] .clinic-action-btn.primary {
+    background: linear-gradient(180deg, #4A3720, #3A2A18);
+    color: #FDE68A;
+    border-color: #F59E0B;
+  }
+
+  html[data-theme="night"] .habit-shortcut-tip {
+    background: #1B2436;
+    color: #D4C8B5;
+    border-color: rgba(251, 191, 36, 0.22);
+  }
+
+  html[data-theme="night"] .habit-shortcut-tip code {
+    background: #334155;
+    color: #FDE68A;
+  }
+
+  html[data-theme="night"] .habit-details summary {
+    color: #FCD34D;
+  }
+
+  html[data-theme="night"] .habit-ring-time {
+    color: #F8F3E8;
+  }
+
+  html[data-theme="night"] .triage-card-stage {
+    background: #2A354A;
+    border-color: rgba(251, 191, 36, 0.28);
+  }
+}

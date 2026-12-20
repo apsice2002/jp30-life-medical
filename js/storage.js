@@ -102,7 +102,28 @@ export function getDefaultState() {
       floorRewardedDates: [], // 已達 5 分鐘保底日期
       onTimeBonusDates: [], // 準時在固定時段開練領獎日期
     },
+    pet: {
+      species: 'shiba', // 'shiba' | 'cat' | 'capybara'
+      name: '小柴',
+      stage: 0, // 0: 神秘蛋 | 1: 幼年體 | 2: 成長體 | 3: 究極體
+      branch: '', // '' | 'medical' | 'life'
+      bond: 0,
+      medPoints: 0,
+      lifePoints: 0,
+      hunger: 85,
+      energy: 85,
+      lastUpdatedAt: new Date().toISOString(),
+      lastPetAt: '',
+      inventory: { onigiri: 2, mikan: 1 },
+      battleSupportCharges: 1,
+    },
+    clinic: {
+      healedCaseIds: [],
+      lastConsultDate: '',
+      totalHealed: 0,
+    },
     settings: {
+      themeMode: 'auto', // 'auto' | 'day' | 'night'
       showKanji: false,
       speechRate: 1.0,
       voiceURI: '',
@@ -410,6 +431,56 @@ function sanitizeState(raw) {
     onTimeBonusDates: sanitizeDateArray(rawHabit.onTimeBonusDates),
   };
 
+  const validSpecies = ['shiba', 'cat', 'capybara'];
+  const rawPet = raw.pet && typeof raw.pet === 'object' ? raw.pet : {};
+  const species = validSpecies.includes(rawPet.species) ? rawPet.species : def.pet.species;
+  const stage =
+    typeof rawPet.stage === 'number' && Number.isFinite(rawPet.stage)
+      ? Math.max(0, Math.min(3, Math.floor(rawPet.stage)))
+      : 0;
+  const branch = ['medical', 'life'].includes(rawPet.branch) ? rawPet.branch : '';
+  const clampNum = (val, min, max, fb) =>
+    typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, Math.round(val))) : fb;
+  const rawInv = rawPet.inventory && typeof rawPet.inventory === 'object' ? rawPet.inventory : def.pet.inventory;
+  const inventory = {};
+  for (const [k, v] of Object.entries(rawInv)) {
+    if (typeof k !== 'string' || !k.trim()) continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n > 0) {
+      inventory[k] = Math.min(99, Math.floor(n));
+    }
+  }
+  const pet = {
+    species,
+    name: typeof rawPet.name === 'string' && rawPet.name.trim() ? rawPet.name.trim().slice(0, 12) : def.pet.name,
+    stage,
+    branch: stage >= 3 ? branch : '',
+    bond: clampNum(rawPet.bond, 0, 99999, 0),
+    medPoints: clampNum(rawPet.medPoints, 0, 9999, 0),
+    lifePoints: clampNum(rawPet.lifePoints, 0, 9999, 0),
+    hunger: clampNum(rawPet.hunger, 10, 100, def.pet.hunger),
+    energy: clampNum(rawPet.energy, 15, 100, def.pet.energy),
+    lastUpdatedAt:
+      typeof rawPet.lastUpdatedAt === 'string' && rawPet.lastUpdatedAt
+        ? rawPet.lastUpdatedAt
+        : def.pet.lastUpdatedAt,
+    lastPetAt: typeof rawPet.lastPetAt === 'string' ? rawPet.lastPetAt : '',
+    inventory,
+    battleSupportCharges: clampNum(rawPet.battleSupportCharges, 0, 20, def.pet.battleSupportCharges),
+  };
+
+  const rawClinic = raw.clinic && typeof raw.clinic === 'object' ? raw.clinic : {};
+  const healedCaseIds = Array.isArray(rawClinic.healedCaseIds)
+    ? [...new Set(rawClinic.healedCaseIds.filter((id) => typeof id === 'string' && id.trim()))]
+    : [];
+  const clinic = {
+    healedCaseIds,
+    lastConsultDate: typeof rawClinic.lastConsultDate === 'string' ? rawClinic.lastConsultDate : '',
+    totalHealed: clampNum(rawClinic.totalHealed, healedCaseIds.length, 9999, healedCaseIds.length),
+  };
+
+  const themeMode = ['auto', 'day', 'night'].includes(rawSettings.themeMode) ? rawSettings.themeMode : 'auto';
+
   return {
     version: 3,
     currentDay,
@@ -428,7 +499,10 @@ function sanitizeState(raw) {
     battle: sanitizeBattle(raw.battle, def.battle),
     n5Progress: sanitizeN5Progress(raw.n5Progress),
     habit,
+    pet,
+    clinic,
     settings: {
+      themeMode,
       showKanji: Boolean(rawSettings.showKanji),
       speechRate,
       voiceURI: typeof rawSettings.voiceURI === 'string' ? rawSettings.voiceURI : '',
