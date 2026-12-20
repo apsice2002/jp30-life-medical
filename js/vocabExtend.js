@@ -183,85 +183,81 @@ export function analyzeMorae(rawKana = '') {
   };
 }
 
+const classifyCache = new Map();
+
 /**
- * 智慧判斷單字詞性與語意分類
+ * 智慧判斷單字詞性與語意分類（附快取避免重複執行正則比對）
  */
 export function classifyVocab(v) {
+  const cacheKey = `${v?.id || ''}|${v?.kana || ''}|${v?.track || ''}`;
+  const cached = classifyCache.get(cacheKey);
+  if (cached) return cached;
+
   const kana = String(v?.kana || '').trim();
   const kanji = String(v?.kanji || '').trim();
   const meaning = String(v?.meaning || '').trim();
   const isMed = v?.track === 'medical';
 
+  let result;
   if (GREETING_KEYWORDS.some((kw) => kana.includes(kw)) || /[。？！?]$/.test(kana) || kana.includes('、')) {
-    return { type: 'greeting', label: '挨拶／實戰慣用句', shortLabel: '慣用句', badgeColor: '#7C3AED' };
-  }
+    result = { type: 'greeting', label: '挨拶／實戰慣用句', shortLabel: '慣用句', badgeColor: '#7C3AED' };
+  } else if (QUESTION_WORDS.has(kana) || /^(なに|なん|どこ|いつ|だれ|いくら|いくつ|どう)/.test(kana)) {
+    result = { type: 'question', label: '疑問詞', shortLabel: '疑問詞', badgeColor: '#D97706' };
+  } else if (kana.endsWith('ます') && kana.length >= 3) {
+    result = { type: 'verb_masu', label: 'ます形動詞', shortLabel: 'ます動詞', badgeColor: '#0284C7' };
+  } else if (NA_ADJECTIVES.has(kana) || (kana.endsWith('な') && meaning.includes('的'))) {
+    result = { type: 'adj_na', label: 'な形容詞', shortLabel: 'な形容詞', badgeColor: '#EA580C' };
+  } else {
+    const looksLikeIAdj =
+      kana.endsWith('い') &&
+      kana.length >= 2 &&
+      !I_ENDING_NOUNS.has(kana) &&
+      !kana.endsWith('さい') &&
+      !kana.endsWith('かい') &&
+      !kana.endsWith('だい') &&
+      !kana.endsWith('けい') &&
+      (kanji.endsWith('い') ||
+        /[痛熱冷大小高低好壞新舊多少長短快慢近遠重輕難易甜辣苦鹹貴便宜累睏癢酸暖涼暗亮吵靜早晚舒服難受]/.test(
+          meaning
+        ));
 
-  if (QUESTION_WORDS.has(kana) || /^(なに|なん|どこ|いつ|だれ|いくら|いくつ|どう)/.test(kana)) {
-    return { type: 'question', label: '疑問詞', shortLabel: '疑問詞', badgeColor: '#D97706' };
-  }
-
-  if (kana.endsWith('ます') && kana.length >= 3) {
-    return { type: 'verb_masu', label: 'ます形動詞', shortLabel: 'ます動詞', badgeColor: '#0284C7' };
-  }
-
-  if (NA_ADJECTIVES.has(kana) || (kana.endsWith('な') && meaning.includes('的'))) {
-    return { type: 'adj_na', label: 'な形容詞', shortLabel: 'な形容詞', badgeColor: '#EA580C' };
-  }
-
-  const looksLikeIAdj =
-    kana.endsWith('い') &&
-    kana.length >= 2 &&
-    !I_ENDING_NOUNS.has(kana) &&
-    !kana.endsWith('さい') &&
-    !kana.endsWith('かい') &&
-    !kana.endsWith('だい') &&
-    !kana.endsWith('けい') &&
-    (kanji.endsWith('い') ||
-      /[痛熱冷大小高低好壞新舊多少長短快慢近遠重輕難易甜辣苦鹹貴便宜累睏癢酸暖涼暗亮吵靜早晚舒服難受]/.test(
+    if (looksLikeIAdj) {
+      result = { type: 'adj_i', label: 'い形容詞', shortLabel: 'い形容詞', badgeColor: '#DB2777' };
+    } else if (
+      /[院室局所場店駅口館園校社屋]|ホテル|トイレ|クリニック|スーパー|コンビニ|レストラン|うけつけ|くうこう/.test(
+        `${kanji}${kana}`
+      ) ||
+      /(醫院|診所|藥局|車站|機場|飯店|廁所|櫃檯|診間|候診|超商|超市|餐廳|銀行|郵局|學校|公司|入口|出口|房間)/.test(
         meaning
-      ));
-
-  if (looksLikeIAdj) {
-    return { type: 'adj_i', label: 'い形容詞', shortLabel: 'い形容詞', badgeColor: '#DB2777' };
+      )
+    ) {
+      result = {
+        type: 'place',
+        label: isMed ? '醫療場所名詞' : '生活場所名詞',
+        shortLabel: '場所名詞',
+        badgeColor: '#0F766E',
+      };
+    } else if (
+      /(今天|明天|昨天|現在|每天|早上|中午|晚上|週末|星期|點鐘|分鐘|小時|昨天|前天|後天|上週|下週|今年|明年|去年|飯前|飯後|睡前)/.test(
+        meaning
+      )
+    ) {
+      result = { type: 'time', label: '時間／頻率詞', shortLabel: '時間名詞', badgeColor: '#2563EB' };
+    } else if (
+      /(水|茶|咖啡|飯|麵包|肉|魚|菜|水果|蘋果|便當|拉麵|壽司|湯|牛奶|酒|票|錢|日圓|衣服|鞋|傘|手機|護照|行李|鑰匙|書|筆|菜單|結帳)/.test(
+        meaning
+      )
+    ) {
+      result = { type: 'shop_food', label: '飲食／購物名詞', shortLabel: '飲食名詞', badgeColor: '#16A34A' };
+    } else if (isMed) {
+      result = { type: 'medical_noun', label: '醫療問診名詞', shortLabel: '醫療名詞', badgeColor: '#0F766E' };
+    } else {
+      result = { type: 'noun', label: '生活核心名詞', shortLabel: '名詞', badgeColor: '#0369A1' };
+    }
   }
 
-  if (
-    /[院室局所場店駅口館園校社屋]|ホテル|トイレ|クリニック|スーパー|コンビニ|レストラン|うけつけ|くうこう/.test(
-      `${kanji}${kana}`
-    ) ||
-    /(醫院|診所|藥局|車站|機場|飯店|廁所|櫃檯|診間|候診|超商|超市|餐廳|銀行|郵局|學校|公司|入口|出口|房間)/.test(
-      meaning
-    )
-  ) {
-    return {
-      type: 'place',
-      label: isMed ? '醫療場所名詞' : '生活場所名詞',
-      shortLabel: '場所名詞',
-      badgeColor: '#0F766E',
-    };
-  }
-
-  if (
-    /(今天|明天|昨天|現在|每天|早上|中午|晚上|週末|星期|點鐘|分鐘|小時|昨天|前天|後天|上週|下週|今年|明年|去年|飯前|飯後|睡前)/.test(
-      meaning
-    )
-  ) {
-    return { type: 'time', label: '時間／頻率詞', shortLabel: '時間名詞', badgeColor: '#2563EB' };
-  }
-
-  if (
-    /(水|茶|咖啡|飯|麵包|肉|魚|菜|水果|蘋果|便當|拉麵|壽司|湯|牛奶|酒|票|錢|日圓|衣服|鞋|傘|手機|護照|行李|鑰匙|書|筆|菜單|結帳)/.test(
-      meaning
-    )
-  ) {
-    return { type: 'shop_food', label: '飲食／購物名詞', shortLabel: '飲食名詞', badgeColor: '#16A34A' };
-  }
-
-  if (isMed) {
-    return { type: 'medical_noun', label: '醫療問診名詞', shortLabel: '醫療名詞', badgeColor: '#0F766E' };
-  }
-
-  return { type: 'noun', label: '生活核心名詞', shortLabel: '名詞', badgeColor: '#0369A1' };
+  classifyCache.set(cacheKey, result);
+  return result;
 }
 
 /**

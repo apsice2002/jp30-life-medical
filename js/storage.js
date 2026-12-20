@@ -452,12 +452,19 @@ export function loadState() {
   }
 }
 
+let lastStorageError = { failed: false, message: '' };
+
+export function getLastStorageError() {
+  return { ...lastStorageError };
+}
+
 export function saveState(state) {
   const clean = sanitizeState({ ...state, updatedAt: new Date().toISOString() });
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-  } catch {
-    // 忽略無痕模式或空間不足錯誤
+    lastStorageError = { failed: false, message: '' };
+  } catch (err) {
+    lastStorageError = { failed: true, message: err?.name || 'StorageError' };
   }
   return clean;
 }

@@ -54,7 +54,7 @@ const AVOID_VOICE_KEYWORDS = [
 const activeUtterances = new Set();
 let cachedVoices = [];
 let sequenceToken = 0;
-let sequenceTimer = null;
+const activeSequenceTimers = new Set();
 let isSequenceRunning = false;
 let lastSpeechDebug = {
   status: 'idle',
@@ -543,9 +543,10 @@ export function resumeSpeechIfPaused() {
 export function stopSpeech() {
   sequenceToken++;
   isSequenceRunning = false;
-  if (sequenceTimer) {
-    clearTimeout(sequenceTimer);
-    sequenceTimer = null;
+  for (const entry of activeSequenceTimers) {
+    clearTimeout(entry.id);
+    activeSequenceTimers.delete(entry);
+    entry.resolve(false);
   }
   stopBackgroundAudioAnchor();
   safeCancel();
@@ -557,11 +558,30 @@ export function isSequenceActive() {
 
 function waitMs(ms, token) {
   return new Promise((resolve) => {
-    sequenceTimer = setTimeout(() => {
-      sequenceTimer = null;
+    const entry = { id: null, resolve };
+    entry.id = setTimeout(() => {
+      activeSequenceTimers.delete(entry);
       resolve(token === sequenceToken);
     }, ms);
+    activeSequenceTimers.add(entry);
   });
+}
+
+export async function testJaZhTransition({ rate = 1.0, voiceURI = '' } = {}) {
+  stopSpeech();
+  const tStart = Date.now();
+  const jaRes = await speakText('ねつ', { rate, voiceURI, skipCancel: true });
+  const tAfterJa = Date.now();
+  const zhRes = await speakChineseText('發燒', { rate });
+  const tEnd = Date.now();
+  return {
+    ok: Boolean(jaRes.ok && zhRes.ok),
+    jaRes,
+    zhRes,
+    jaMs: tAfterJa - tStart,
+    zhMs: tEnd - tAfterJa,
+    totalMs: tEnd - tStart,
+  };
 }
 
 const PREFERRED_ZH_NAMES = ['meijia', 'yating', 'hanhan', 'zhiwei', 'hsiaoyu', 'hsiaochen', 'tingting', '中文', '台灣'];

@@ -11,6 +11,7 @@ import {
   parseImportedJSON,
   resetState,
   recordDailyActivity,
+  getLastStorageError,
 } from './storage.js';
 import {
   SYSTEM_DEFAULT_VOICE_URI,
@@ -24,6 +25,7 @@ import {
   isSequenceActive,
   resumeSpeechIfPaused,
   resetVoiceCache,
+  testJaZhTransition,
 } from './speech.js';
 import {
   AI_SPEED_PRESETS,
@@ -43,14 +45,10 @@ import {
   getEquipmentPerks,
   rollMysteryChest,
   pickAdventurerLine,
-  renderAdventurerSVG,
   renderVillagerSVG,
   renderBuddySpriteSVG,
 } from './adventurer.js';
 import {
-  buildAudioQuizQuestions,
-  buildKanjiReadingQuestions,
-  buildGrammarQuizQuestions,
   buildBattleDeck,
 } from './quiz.js';
 import { getVocabIcon } from './iconMapper.js';
@@ -97,15 +95,22 @@ const appState = {
   user: initialUser,
   syllabus: null,
   daysCache: new Map(), // dayNumber -> dayData
+  inFlightDayLoads: new Map(), // dayNumber -> Promise<dayData>
+  daysCacheVersion: 0,
+  allVocabCache: { version: -1, list: [] },
   activeTab: 'today', // 'today' | 'vocab' | 'sentences' | 'map' | 'weak' | 'settings'
   vocabFilterDay: 'current', // 'current' | 'all' | number
   vocabFilterTrack: 'all', // 'all' | 'life' | 'medical'
   vocabSearch: '',
+  vocabSearchComposing: false,
+  vocabSearchTimer: null,
   weakFilterTrack: 'all', // 'all' | 'life' | 'medical'
   weakFilterTier: 'all', // 'all' | 'very' (🔴非常不熟) | 'some' (🟠很不熟)
   expandedVocabIds: new Set(),
   playingVocabId: null,
   availableVoices: [],
+  storageWarnedOnce: false,
+  lastJaZhTest: null,
   toastTimer: null,
 
   // 動森沙盒與角色互動狀態（非持久化）
@@ -195,6 +200,10 @@ function showToast(message, duration = 2800) {
 
 function persistUser() {
   appState.user = saveState(appState.user);
+  if (!appState.storageWarnedOnce && getLastStorageError().failed) {
+    appState.storageWarnedOnce = true;
+    showToast('⚠️ 無法寫入本機儲存（可能為無痕模式或空間不足），請定期到「設定」匯出 JSON 備份', 5000);
+  }
   updateHeaderAndBadges();
 }
 
@@ -204,7 +213,7 @@ function getAvailableDayNumbers() {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { cache: 'no-cache' });
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`);
   return res.json();
 }
@@ -213,11 +222,24 @@ async function loadDayData(dayNum) {
   if (appState.daysCache.has(dayNum)) {
     return appState.daysCache.get(dayNum);
   }
+  if (appState.inFlightDayLoads.has(dayNum)) {
+    return appState.inFlightDayLoads.get(dayNum);
+  }
   const meta = appState.syllabus?.days.find((d) => d.day === dayNum);
   if (!meta || !meta.available) return null;
-  const data = await fetchJson(`./data/${meta.file}`);
-  appState.daysCache.set(dayNum, data);
-  return data;
+
+  const loadPromise = fetchJson(`./data/${meta.file}`)
+    .then((data) => {
+      appState.daysCache.set(dayNum, data);
+      appState.daysCacheVersion++;
+      return data;
+    })
+    .finally(() => {
+      appState.inFlightDayLoads.delete(dayNum);
+    });
+
+  appState.inFlightDayLoads.set(dayNum, loadPromise);
+  return loadPromise;
 }
 
 async function loadAllAvailableDays() {
@@ -236,6 +258,9 @@ async function loadAllAvailableDays() {
 }
 
 function getAllLoadedVocab() {
+  if (appState.allVocabCache.version === appState.daysCacheVersion) {
+    return appState.allVocabCache.list;
+  }
   const list = [];
   const days = [...appState.daysCache.keys()].sort((a, b) => a - b);
   for (const d of days) {
@@ -245,6 +270,7 @@ function getAllLoadedVocab() {
       list.push({ ...v, day: dayData.day });
     }
   }
+  appState.allVocabCache = { version: appState.daysCacheVersion, list };
   return list;
 }
 
@@ -2857,6 +2883,59 @@ function getFilteredVocabList() {
   return list;
 }
 
+function renderVocabResultsHtml(filtered, { showDayTag = false, viewMode = 'compact' } = {}) {
+  const hasWeak = filtered.some((v) => isWeakVocab(v.id));
+  return `
+    <div class="vocab-meta-bar">
+      <span>顯示 <strong>${filtered.length}</strong> 詞</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+        <button type="button" class="blind-play-btn" style="background:var(--life-soft);color:var(--life);border-color:#BFDBFE;" data-action="start-vocab-kanji-quiz">🈯 漢字讀音斬</button>
+        <button type="button" class="blind-play-btn chunk-btn" data-action="blind-play-chunk" data-source="vocab" data-default-label="🔄 5詞循環">🔄 5詞循環</button>
+        <button type="button" class="blind-play-btn" data-action="blind-play" data-source="vocab" data-default-label="▶ 連續盲聽">▶ 連續盲聽</button>
+      </div>
+    </div>
+
+    ${
+      filtered.length > 0
+        ? `
+      <div class="vocab-triage-strip">
+        <button type="button" class="triage-strip-btn primary" data-action="open-triage-vocab">⚡ 30秒閃卡快篩</button>
+        <button type="button" class="triage-strip-btn danger" data-action="bulk-mark-very-weak" title="先把本頁全部設為非常不熟，再把已會的幾個點掉即可！">📥 全標非常不熟（再點掉會的）</button>
+        ${
+          hasWeak
+            ? `<button type="button" class="triage-strip-btn subtle" data-action="bulk-clear-page-weak" title="清除本頁單字的弱點標記">🧹 清空本頁標記</button>`
+            : ''
+        }
+      </div>
+    `
+        : ''
+    }
+
+    ${
+      filtered.length > 0
+        ? `<div class="vocab-list">${filtered.map((v) => renderVocabItemHtml(v, { showDayTag, viewMode })).join('')}</div>`
+        : `
+      <div class="empty-state">
+        <div class="empty-state-icon">🔍</div>
+        <h3 class="empty-state-title">找不到符合條件的單字</h3>
+        <p class="empty-state-desc">試著清除搜尋關鍵字，或切換成「全部」軌道看看。</p>
+      </div>
+    `
+    }
+  `;
+}
+
+function updateVocabResultsOnly() {
+  const container = document.getElementById('vocab-results-container');
+  if (!container) return;
+  const filtered = getFilteredVocabList();
+  const viewMode = appState.user.settings.vocabViewMode;
+  const showDayTag = appState.vocabFilterDay === 'all';
+  container.innerHTML = renderVocabResultsHtml(filtered, { showDayTag, viewMode });
+  updateBlindPlayButtons();
+  updatePlayingHighlight();
+}
+
 async function renderVocabTab() {
   await loadAllAvailableDays();
   const availableDays = getAvailableDayNumbers();
@@ -2903,42 +2982,9 @@ async function renderVocabTab() {
       </div>
     </div>
 
-    <div class="vocab-meta-bar">
-      <span>顯示 <strong>${filtered.length}</strong> 詞</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-        <button type="button" class="blind-play-btn" style="background:var(--life-soft);color:var(--life);border-color:#BFDBFE;" data-action="start-vocab-kanji-quiz">🈯 漢字讀音斬</button>
-        <button type="button" class="blind-play-btn chunk-btn" data-action="blind-play-chunk" data-source="vocab" data-default-label="🔄 5詞循環">🔄 5詞循環</button>
-        <button type="button" class="blind-play-btn" data-action="blind-play" data-source="vocab" data-default-label="▶ 連續盲聽">▶ 連續盲聽</button>
-      </div>
+    <div id="vocab-results-container">
+      ${renderVocabResultsHtml(filtered, { showDayTag, viewMode })}
     </div>
-
-    ${
-      filtered.length > 0
-        ? `
-      <div class="vocab-triage-strip">
-        <button type="button" class="triage-strip-btn primary" data-action="open-triage-vocab">⚡ 30秒閃卡快篩</button>
-        <button type="button" class="triage-strip-btn danger" data-action="bulk-mark-very-weak" title="先把本頁全部設為非常不熟，再把已會的幾個點掉即可！">📥 全標非常不熟（再點掉會的）</button>
-        ${
-          filtered.some((v) => isWeakVocab(v.id))
-            ? `<button type="button" class="triage-strip-btn subtle" data-action="bulk-clear-page-weak" title="清除本頁單字的弱點標記">🧹 清空本頁標記</button>`
-            : ''
-        }
-      </div>
-    `
-        : ''
-    }
-
-    ${
-      filtered.length > 0
-        ? `<div class="vocab-list">${filtered.map((v) => renderVocabItemHtml(v, { showDayTag, viewMode })).join('')}</div>`
-        : `
-      <div class="empty-state">
-        <div class="empty-state-icon">🔍</div>
-        <h3 class="empty-state-title">找不到符合條件的單字</h3>
-        <p class="empty-state-desc">試著清除搜尋關鍵字，或切換成「全部」軌道看看。</p>
-      </div>
-    `
-    }
   `;
 
   updateBlindPlayButtons();
@@ -3179,6 +3225,13 @@ function renderSettingsTab() {
         ? `最近播放：⚠️ 失敗（${escapeHtml(debug.voiceName)}｜原因：${escapeHtml(debug.reason)}）`
         : '最近播放：尚未測試';
 
+  const jt = appState.lastJaZhTest;
+  const jaZhTestLine = jt
+    ? jt.ok
+      ? `日→中實測：✅ 日文 ${jt.jaMs}ms → 中文 ${jt.zhMs}ms（共 ${jt.totalMs}ms）`
+      : `日→中實測：⚠️ 未完全成功（日：${escapeHtml(jt.jaRes?.reason || (jt.jaRes?.ok ? 'ok' : 'fail'))}｜中：${escapeHtml(jt.zhRes?.reason || (jt.zhRes?.ok ? 'ok' : 'fail'))}｜共 ${jt.totalMs}ms）`
+    : '';
+
   elMain.innerHTML = `
     <section class="section-block">
       <h2 class="section-title" style="margin-bottom:10px;">⚙️ 學習與遊戲音效偏好</h2>
@@ -3216,13 +3269,14 @@ function renderSettingsTab() {
         <div class="voice-test-row">
           <div>
             <div class="setting-label">日語語音引擎（Web Speech API）</div>
-            <div class="setting-hint">已偵測到 ${voices.length} 個日語語音（系統共 ${debug.totalVoices} 個語音）。${debugLine}</div>
+            <div class="setting-hint">已偵測到 ${voices.length} 個日語語音（系統共 ${debug.totalVoices} 個語音）。${debugLine}${jaZhTestLine ? `<br/>${jaZhTestLine}` : ''}</div>
           </div>
           <select id="settings-voice-select" class="select-input" aria-label="選擇日語語音引擎">
             ${voiceOptions}
           </select>
-          <div class="backup-actions" style="margin-top:2px;">
+          <div class="backup-actions" style="margin-top:2px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary" data-action="test-voice">🔊 試聽日語語音</button>
+            <button type="button" class="btn btn-secondary" data-action="test-voice-ja-zh">🔁 實測日→中切換</button>
             <button type="button" class="btn btn-secondary" data-action="reload-voices">🔄 重新偵測語音</button>
           </div>
           <div class="setting-hint">
@@ -3255,6 +3309,113 @@ function renderSettingsTab() {
   `;
 }
 
+function renderSentenceCardHtml(v, idx, { showDayTag = false, showKanji = false } = {}) {
+  const isMed = v.track === 'medical';
+  const pos = classifyVocab(v);
+  const weakLv = getWeakLevel(v.id);
+  const flagged = weakLv > 0;
+  const flagIcon = weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩';
+  const flagCls = weakLv === 2 ? 'flagged-very' : weakLv === 1 ? 'flagged' : '';
+  const flagTitle = flagged ? '點擊標為已會（移出弱點池）' : '點擊標為「🔴 非常不熟」';
+  const playing = appState.playingVocabId === v.id;
+  const kanjiHtml =
+    showKanji && v.kanji && v.kanji !== v.kana
+      ? `<span class="vocab-kanji">（${escapeHtml(v.kanji)}）</span>`
+      : '';
+  const exJp = showKanji ? v.exampleJa : v.exampleKana;
+
+  return `
+    <article class="sentence-card ${isMed ? 'medical' : 'life'} ${playing ? 'is-playing' : ''}" data-vocab-id="${escapeHtml(v.id)}">
+      <div class="sentence-card-top">
+        <button type="button" class="icon-btn speak-btn" data-action="play-sentence-from" data-idx="${idx}" aria-label="播放此組（日文、中文與簡單例句）">🔊</button>
+        <div class="vocab-text">
+          <div class="vocab-badges">
+            <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
+            <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
+            ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+            ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
+          </div>
+          <div class="vocab-top-line">
+            <span class="vocab-kana">${escapeHtml(v.kana)}</span>
+            ${kanjiHtml}
+          </div>
+          <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
+        </div>
+        <div class="vocab-actions-right">
+          <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
+          <button type="button" class="icon-btn flag-btn ${flagCls}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" title="${flagTitle}" aria-label="${flagTitle}" aria-pressed="${flagged}">${flagIcon}</button>
+        </div>
+      </div>
+      <div class="sentence-ex-box">
+        <div class="sentence-ex-label">💬 簡單例句</div>
+        <div class="example-jp">${escapeHtml(exJp)}</div>
+        <div class="example-zh">${escapeHtml(v.exampleZh)}</div>
+      </div>
+    </article>
+  `;
+}
+
+function patchSingleVocabCardInDom(vocabId) {
+  if (!vocabId) return false;
+  const escapedId = CSS.escape(vocabId);
+  const v = findVocabById(vocabId);
+  if (!v) return false;
+
+  if (appState.activeTab === 'vocab' || appState.activeTab === 'weak') {
+    const oldEl = elMain.querySelector(`article.vocab-item[data-vocab-id="${escapedId}"]`);
+    if (!oldEl) return false;
+    const isWeakTab = appState.activeTab === 'weak';
+    const tpl = document.createElement('template');
+    tpl.innerHTML = renderVocabItemHtml(v, {
+      showDayTag: isWeakTab || appState.vocabFilterDay === 'all',
+      viewMode: appState.user.settings.vocabViewMode,
+      showWeakDots: isWeakTab,
+    }).trim();
+    const nextEl = tpl.content.firstElementChild;
+    if (!nextEl) return false;
+    oldEl.replaceWith(nextEl);
+
+    if (appState.activeTab === 'vocab') {
+      const strip = elMain.querySelector('.vocab-triage-strip');
+      if (strip) {
+        const filtered = getFilteredVocabList();
+        const hasWeak = filtered.some((item) => isWeakVocab(item.id));
+        const clearBtn = strip.querySelector('[data-action="bulk-clear-page-weak"]');
+        if (hasWeak && !clearBtn) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'triage-strip-btn subtle';
+          btn.dataset.action = 'bulk-clear-page-weak';
+          btn.title = '清除本頁單字的弱點標記';
+          btn.textContent = '🧹 清空本頁標記';
+          strip.appendChild(btn);
+        } else if (!hasWeak && clearBtn) {
+          clearBtn.remove();
+        }
+      }
+    }
+    return true;
+  }
+
+  if (appState.activeTab === 'sentences') {
+    const oldEl = elMain.querySelector(`article.sentence-card[data-vocab-id="${escapedId}"]`);
+    if (!oldEl) return false;
+    const playBtn = oldEl.querySelector('[data-action="play-sentence-from"]');
+    const idx = Number(playBtn?.dataset.idx) || 0;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = renderSentenceCardHtml(v, idx, {
+      showDayTag: appState.vocabFilterDay === 'all',
+      showKanji: appState.user.settings.showKanji,
+    }).trim();
+    const nextEl = tpl.content.firstElementChild;
+    if (!nextEl) return false;
+    oldEl.replaceWith(nextEl);
+    return true;
+  }
+
+  return false;
+}
+
 async function renderSentencesTab() {
   await loadAllAvailableDays();
   const availableDays = getAvailableDayNumbers();
@@ -3279,51 +3440,7 @@ async function renderSentencesTab() {
   ].join('');
 
   const cardsHtml = filtered
-    .map((v, idx) => {
-      const isMed = v.track === 'medical';
-      const pos = classifyVocab(v);
-      const weakLv = getWeakLevel(v.id);
-      const flagged = weakLv > 0;
-      const flagIcon = weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩';
-      const flagCls = weakLv === 2 ? 'flagged-very' : weakLv === 1 ? 'flagged' : '';
-      const flagTitle = flagged ? '點擊標為已會（移出弱點池）' : '點擊標為「🔴 非常不熟」';
-      const playing = appState.playingVocabId === v.id;
-      const kanjiHtml =
-        showKanji && v.kanji && v.kanji !== v.kana
-          ? `<span class="vocab-kanji">（${escapeHtml(v.kanji)}）</span>`
-          : '';
-      const exJp = showKanji ? v.exampleJa : v.exampleKana;
-
-      return `
-        <article class="sentence-card ${isMed ? 'medical' : 'life'} ${playing ? 'is-playing' : ''}" data-vocab-id="${escapeHtml(v.id)}">
-          <div class="sentence-card-top">
-            <button type="button" class="icon-btn speak-btn" data-action="play-sentence-from" data-idx="${idx}" aria-label="播放此組（日文、中文與簡單例句）">🔊</button>
-            <div class="vocab-text">
-              <div class="vocab-badges">
-                <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
-                <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
-                ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
-                ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
-              </div>
-              <div class="vocab-top-line">
-                <span class="vocab-kana">${escapeHtml(v.kana)}</span>
-                ${kanjiHtml}
-              </div>
-              <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
-            </div>
-            <div class="vocab-actions-right">
-              <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
-              <button type="button" class="icon-btn flag-btn ${flagCls}" data-action="toggle-weak-vocab" data-id="${escapeHtml(v.id)}" title="${flagTitle}" aria-label="${flagTitle}" aria-pressed="${flagged}">${flagIcon}</button>
-            </div>
-          </div>
-          <div class="sentence-ex-box">
-            <div class="sentence-ex-label">💬 簡單例句</div>
-            <div class="example-jp">${escapeHtml(exJp)}</div>
-            <div class="example-zh">${escapeHtml(v.exampleZh)}</div>
-          </div>
-        </article>
-      `;
-    })
+    .map((v, idx) => renderSentenceCardHtml(v, idx, { showDayTag, showKanji }))
     .join('');
 
   elMain.innerHTML = `
@@ -6205,19 +6322,25 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'toggle-weak-vocab') {
     e.stopPropagation();
-    const prevScroll = window.scrollY;
-    toggleWeakVocab(actionEl.dataset.id);
-    await renderCurrentTab();
-    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    const id = actionEl.dataset.id;
+    toggleWeakVocab(id);
+    if (appState.activeTab === 'weak' || !patchSingleVocabCardInDom(id)) {
+      const prevScroll = window.scrollY;
+      await renderCurrentTab();
+      window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    }
     return;
   }
 
   if (action === 'switch-weak-tier') {
     e.stopPropagation();
-    const prevScroll = window.scrollY;
-    switchWeakTier(actionEl.dataset.id);
-    await renderCurrentTab();
-    window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    const id = actionEl.dataset.id;
+    switchWeakTier(id);
+    if (appState.activeTab === 'weak' || !patchSingleVocabCardInDom(id)) {
+      const prevScroll = window.scrollY;
+      await renderCurrentTab();
+      window.scrollTo({ top: prevScroll, behavior: 'instant' });
+    }
     return;
   }
 
@@ -6305,8 +6428,10 @@ elMain.addEventListener('click', async (e) => {
     const id = actionEl.dataset.id;
     if (appState.expandedVocabIds.has(id)) appState.expandedVocabIds.delete(id);
     else appState.expandedVocabIds.add(id);
-    if (appState.activeTab === 'vocab') await renderVocabTab();
-    else if (appState.activeTab === 'weak') await renderWeakTab();
+    if (!patchSingleVocabCardInDom(id)) {
+      if (appState.activeTab === 'vocab') await renderVocabTab();
+      else if (appState.activeTab === 'weak') await renderWeakTab();
+    }
     return;
   }
 
@@ -6493,6 +6618,27 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'test-voice') {
     handleSpeakSingle('こんにちは、今日はどうされましたか？', actionEl);
+    return;
+  }
+
+  if (action === 'test-voice-ja-zh') {
+    actionEl.disabled = true;
+    const origText = actionEl.textContent;
+    actionEl.textContent = '⏳ 測試中…';
+    const res = await testJaZhTransition({
+      rate: appState.user.settings.speechRate,
+      voiceURI: appState.user.settings.voiceURI,
+    });
+    appState.lastJaZhTest = res;
+    actionEl.disabled = false;
+    actionEl.textContent = origText;
+    if (appState.activeTab === 'settings') renderSettingsTab();
+    showToast(
+      res.ok
+        ? `✅ 日→中切換完成（日文 ${res.jaMs}ms → 中文 ${res.zhMs}ms）`
+        : `⚠️ 實測未完全成功（總耗時 ${res.totalMs}ms）`,
+      3800
+    );
     return;
   }
 
@@ -6783,16 +6929,33 @@ elMain.addEventListener('change', async (e) => {
   }
 });
 
-elMain.addEventListener('input', async (e) => {
+function scheduleVocabSearchUpdate() {
+  if (appState.vocabSearchTimer) clearTimeout(appState.vocabSearchTimer);
+  appState.vocabSearchTimer = setTimeout(() => {
+    appState.vocabSearchTimer = null;
+    updateVocabResultsOnly();
+  }, 120);
+}
+
+elMain.addEventListener('compositionstart', (e) => {
   if (e.target.id === 'vocab-search-input') {
-    const pos = e.target.selectionStart;
+    appState.vocabSearchComposing = true;
+  }
+});
+
+elMain.addEventListener('compositionend', (e) => {
+  if (e.target.id === 'vocab-search-input') {
+    appState.vocabSearchComposing = false;
     appState.vocabSearch = e.target.value;
-    await renderVocabTab();
-    const nextInput = document.getElementById('vocab-search-input');
-    if (nextInput) {
-      nextInput.focus();
-      if (typeof pos === 'number') nextInput.setSelectionRange(pos, pos);
-    }
+    scheduleVocabSearchUpdate();
+  }
+});
+
+elMain.addEventListener('input', (e) => {
+  if (e.target.id === 'vocab-search-input') {
+    appState.vocabSearch = e.target.value;
+    if (appState.vocabSearchComposing) return;
+    scheduleVocabSearchUpdate();
   }
 });
 
@@ -6817,6 +6980,16 @@ elImportFileInput.addEventListener('change', async (e) => {
    ========================================================================== */
 
 async function bootstrap() {
+  if (
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    window.location.protocol.startsWith('http')
+  ) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // 忽略瀏覽器不支援或註冊限制
+    });
+  }
+
   initVoices((voices) => {
     appState.availableVoices = voices;
     if (appState.activeTab === 'settings') {
