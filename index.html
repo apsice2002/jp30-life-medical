@@ -51,6 +51,17 @@
         </div>
       </div>
 
+      <!-- 雙計時器常駐狀態列（零碎 20 分／連續專注 30 分進行中時跨分頁顯示） -->
+      <div class="focus-timer-banner hidden" id="focus-timer-banner" role="status" aria-live="polite">
+        <div class="focus-timer-banner-info">
+          <span class="focus-timer-dot" aria-hidden="true"></span>
+          <span id="focus-timer-banner-text">專注計時中…</span>
+        </div>
+        <div class="focus-timer-banner-actions">
+          <button type="button" class="btn-focus-banner" id="btn-focus-banner-action">暫停</button>
+        </div>
+      </div>
+
       <!-- 連續盲聽狀態條（縮小背景播放時顯示） -->
       <div class="player-banner hidden" id="player-banner" role="status" aria-live="polite">
         <div class="player-banner-info">

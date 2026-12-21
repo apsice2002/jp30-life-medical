@@ -93,11 +93,15 @@ export function getDefaultState() {
       weakGrammarIds: [],
     },
     habit: {
-      dailyGoalMinutes: 30, // 15 | 30 | 45
+      dailyGoalMinutes: 30, // 15 | 30 | 45 | 50
       floorMinutes: 5, // 5 分鐘保底火苗
       scheduleStart: '22:00', // 固定時段開始時間 HH:MM（預設 22:00–22:30）
       scheduleCustomized: false,
       dailySeconds: {}, // { 'YYYY-MM-DD': seconds } 保留近 90 天
+      dailyFragmentSeconds: {}, // { 'YYYY-MM-DD': 0..1200 } 零碎時間 20 分倒數已用秒數（保留近 90 天）
+      fragmentCompletedDates: [], // 已完成當日 20 分零碎倒數日期
+      deepFocusCompletedDates: [], // 已完成連續 30 分專注日期
+      deepFocusTotalCount: 0, // 累計完成連續 30 分專注次數
       goalRewardedDates: [], // 已領 30 分鐘達標大獎日期
       floorRewardedDates: [], // 已達 5 分鐘保底日期
       onTimeBonusDates: [], // 準時在固定時段開練領獎日期
@@ -399,7 +403,7 @@ function sanitizeState(raw) {
       : [];
 
   const rawHabit = raw.habit && typeof raw.habit === 'object' ? raw.habit : {};
-  const dailyGoalMinutes = [15, 30, 45].includes(Number(rawHabit.dailyGoalMinutes))
+  const dailyGoalMinutes = [15, 30, 45, 50].includes(Number(rawHabit.dailyGoalMinutes))
     ? Number(rawHabit.dailyGoalMinutes)
     : def.habit.dailyGoalMinutes;
   const scheduleCustomized = Boolean(rawHabit.scheduleCustomized);
@@ -420,12 +424,34 @@ function sanitizeState(raw) {
   for (const [k, v] of validSecEntries) {
     dailySeconds[k] = Math.min(86400, Math.floor(v));
   }
+  const rawDailyFragSeconds =
+    rawHabit.dailyFragmentSeconds && typeof rawHabit.dailyFragmentSeconds === 'object'
+      ? rawHabit.dailyFragmentSeconds
+      : {};
+  const validFragEntries = Object.entries(rawDailyFragSeconds)
+    .filter(([k, v]) => isDateKey(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-90);
+  const dailyFragmentSeconds = {};
+  for (const [k, v] of validFragEntries) {
+    dailyFragmentSeconds[k] = Math.min(1200, Math.floor(v));
+  }
+  const fragmentCompletedDates = sanitizeDateArray(rawHabit.fragmentCompletedDates);
+  const deepFocusCompletedDates = sanitizeDateArray(rawHabit.deepFocusCompletedDates);
+  const deepFocusTotalCount = Math.max(
+    deepFocusCompletedDates.length,
+    Math.min(99999, Math.floor(Number(rawHabit.deepFocusTotalCount) || 0))
+  );
   const habit = {
     dailyGoalMinutes,
     floorMinutes: 5,
     scheduleStart,
     scheduleCustomized,
     dailySeconds,
+    dailyFragmentSeconds,
+    fragmentCompletedDates,
+    deepFocusCompletedDates,
+    deepFocusTotalCount,
     goalRewardedDates: sanitizeDateArray(rawHabit.goalRewardedDates),
     floorRewardedDates: sanitizeDateArray(rawHabit.floorRewardedDates),
     onTimeBonusDates: sanitizeDateArray(rawHabit.onTimeBonusDates),

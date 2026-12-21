@@ -315,6 +315,74 @@ a {
   border-radius: 999px;
 }
 
+/* 雙計時器常駐狀態條（零碎 20 分／連續專注 30 分） */
+.focus-timer-banner {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  background: #0F766E;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+}
+
+.focus-timer-banner.is-fragment {
+  background: linear-gradient(90deg, #0F766E, #0284C7);
+}
+
+.focus-timer-banner.is-deep {
+  background: linear-gradient(90deg, #9A3412, #C2410C);
+}
+
+.focus-timer-banner.is-warn {
+  background: linear-gradient(90deg, #B91C1C, #DC2626);
+  animation: pulse 0.9s infinite;
+}
+
+.focus-timer-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-timer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #FEF08A;
+  flex-shrink: 0;
+  animation: pulse 1.2s infinite;
+}
+
+.focus-timer-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-focus-banner {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
 /* ==========================================================================
    Main Content
    ========================================================================== */
@@ -5247,7 +5315,7 @@ a {
 }
 
 /* ==========================================================================
-   每日 30 分鐘固定練習儀表板（預設 10:00–10:30・能量環・4 段導航・14 天熱力圖）
+   每日雙計時器與固定練習儀表板（預設 22:00–22:30・能量環・4 段導航・14 天熱力圖）
    ========================================================================== */
 
 .habit-coach-card {
@@ -5637,6 +5705,230 @@ a {
   background: #E2E8F0;
   padding: 1px 4px;
   border-radius: 4px;
+}
+
+.habit-util-row.single {
+  grid-template-columns: 1fr;
+}
+
+.habit-dual-timers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.habit-timer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 9px;
+  border-radius: 13px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  min-width: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.habit-timer-box.is-fragment.is-running {
+  border-color: #0284C7;
+  background: #F0F9FF;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.16);
+}
+
+.habit-timer-box.is-deep.is-running {
+  border-color: #EA580C;
+  background: #FFF7ED;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.18);
+}
+
+.habit-timer-box.is-deep.is-warn {
+  border-color: #DC2626;
+  background: #FEF2F2;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.24);
+}
+
+.habit-timer-box.is-done {
+  border-color: #86EFAC;
+  background: #F0FDF4;
+}
+
+.habit-timer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.habit-timer-tag {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.habit-timer-box.is-deep .habit-timer-tag {
+  color: #C2410C;
+}
+
+.habit-timer-box.is-fragment .habit-timer-tag {
+  color: #0F766E;
+}
+
+.habit-timer-digits {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.habit-timer-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+
+.habit-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.habit-timer-box.is-fragment .habit-timer-fill {
+  background: linear-gradient(90deg, #0D9488, #0284C7);
+}
+
+.habit-timer-box.is-deep .habit-timer-fill {
+  background: linear-gradient(90deg, #F59E0B, #EA580C);
+}
+
+.habit-timer-box.is-deep.is-warn .habit-timer-fill {
+  background: #DC2626;
+}
+
+.habit-timer-box.is-done .habit-timer-fill {
+  background: #16A34A;
+}
+
+.habit-timer-meta {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-muted);
+  min-height: 2.6em;
+}
+
+.habit-timer-btn {
+  margin-top: 2px;
+  width: 100%;
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: none;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #0F766E, #0284C7);
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.16);
+}
+
+.habit-timer-box.is-deep .habit-timer-btn {
+  background: linear-gradient(135deg, #EA580C, #C2410C);
+}
+
+.habit-timer-box.is-deep.is-running .habit-timer-btn {
+  background: linear-gradient(135deg, #DC2626, #991B1B);
+}
+
+.habit-timer-btn:disabled {
+  background: #86EFAC;
+  color: #14532D;
+  cursor: default;
+  box-shadow: none;
+}
+
+.habit-reset-frag-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px dashed #94A3B8;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.deep-focus-modal {
+  text-align: center;
+  padding: 20px 18px 18px;
+}
+
+.deep-focus-modal-icon {
+  font-size: 40px;
+  line-height: 1.1;
+  margin-bottom: 8px;
+}
+
+.deep-focus-modal-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.deep-focus-modal-desc {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.deep-focus-stat-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  margin-bottom: 14px;
+}
+
+.deep-focus-stat-box.is-success {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+}
+
+.deep-focus-stat-box span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.deep-focus-stat-box strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.deep-focus-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deep-focus-danger-btn {
+  color: #B91C1C;
+  border-color: #FCA5A5;
 }
 
 /* ==========================================================================
@@ -6389,5 +6681,67 @@ a {
   html[data-theme="night"] .triage-card-stage {
     background: #2A354A;
     border-color: rgba(251, 191, 36, 0.28);
+  }
+
+  html[data-theme="night"] .habit-timer-box {
+    background: #253044;
+    border-color: rgba(251, 191, 36, 0.22);
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-fragment.is-running {
+    background: #173046;
+    border-color: #38BDF8;
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-deep.is-running {
+    background: #3B281A;
+    border-color: #F59E0B;
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-deep.is-warn {
+    background: #421B1D;
+    border-color: #F87171;
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-done {
+    background: #173328;
+    border-color: rgba(134, 239, 172, 0.45);
+  }
+
+  html[data-theme="night"] .habit-timer-digits {
+    color: #F8F3E8;
+  }
+
+  html[data-theme="night"] .habit-timer-track {
+    background: #182233;
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-fragment .habit-timer-tag {
+    color: #5EEAD4;
+  }
+
+  html[data-theme="night"] .habit-timer-box.is-deep .habit-timer-tag {
+    color: #FDBA74;
+  }
+
+  html[data-theme="night"] .habit-timer-btn:disabled {
+    background: #1E4632;
+    color: #BBF7D0;
+  }
+
+  html[data-theme="night"] .habit-reset-frag-btn {
+    background: #1E283A;
+    color: #D4C8B5;
+    border-color: rgba(251, 191, 36, 0.3);
+  }
+
+  html[data-theme="night"] .deep-focus-stat-box {
+    background: #382022;
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+
+  html[data-theme="night"] .deep-focus-stat-box.is-success {
+    background: #173328;
+    border-color: rgba(134, 239, 172, 0.4);
   }
 }

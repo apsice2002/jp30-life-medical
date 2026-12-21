@@ -152,6 +152,9 @@ const elBtnToggleRate = document.getElementById('btn-toggle-rate');
 const elLabelSpeechRate = document.getElementById('label-speech-rate');
 const elHeaderProgressText = document.getElementById('header-progress-text');
 const elHeaderProgressFill = document.getElementById('header-progress-fill');
+const elFocusTimerBanner = document.getElementById('focus-timer-banner');
+const elFocusTimerBannerText = document.getElementById('focus-timer-banner-text');
+const elBtnFocusBannerAction = document.getElementById('btn-focus-banner-action');
 const elPlayerBanner = document.getElementById('player-banner');
 const elPlayerBannerText = document.getElementById('player-banner-text');
 const elBtnExpandBanner = document.getElementById('btn-expand-banner');
@@ -539,9 +542,14 @@ const {
   startAudioStudySession,
   flushAudioStudySession,
   markInteractiveStudyActivity,
-  getTodayStudySeconds,
-  startFocusCountdown,
-  stopFocusCountdown,
+  toggleFragmentTimer,
+  pauseFragmentTimer,
+  resetTodayFragmentTimer,
+  isFragmentTimerRunning,
+  startDeepFocus,
+  isDeepFocusRunning,
+  openDeepFocusAbortConfirmModal,
+  handleHabitModalAction,
   cycleFocusCountdown,
   getFocusCountdownRemainingSec,
   getFocusCountdownLabel,
@@ -557,6 +565,11 @@ const {
   getDayTasks,
   stopBlindPlayback: () => stopBlindPlayback(),
   renderTodayTab: () => renderTodayTab(),
+  elModalRoot,
+  closeModal: () => closeModal(),
+  elFocusTimerBanner,
+  elFocusTimerBannerText,
+  elBtnFocusBannerAction,
 });
 
 const {
@@ -1139,7 +1152,7 @@ async function renderTodayTab() {
   const bossMeta = getMonsterById(bossTargetId);
 
   elMain.innerHTML = `
-    <!-- ⏰ 每日 30 分鐘固定練習能量環與一鍵導航（預設 10:00–10:30） -->
+    <!-- ⏰ 每日雙計時器與固定練習能量環（預設 22:00–22:30） -->
     ${renderHabitCoachCardHtml(dayData)}
 
     <!-- 🏮 暖木深夜小診所＆擬真電子雞夥伴互動主舞台（內含今日候診室新病人） -->
@@ -2898,6 +2911,14 @@ elBtnExpandBanner.addEventListener('click', () => {
   }
 });
 
+elBtnFocusBannerAction.addEventListener('click', () => {
+  if (isDeepFocusRunning()) {
+    openDeepFocusAbortConfirmModal();
+  } else if (isFragmentTimerRunning()) {
+    pauseFragmentTimer();
+  }
+});
+
 elBtnStopBanner.addEventListener('click', () => {
   stopBlindPlayback();
 });
@@ -3095,6 +3116,14 @@ elModalRoot.addEventListener('click', async (e) => {
   }
 
   if (act === 'fs-cycle-timer' && appState.blindPlayer) {
+    if (isDeepFocusRunning()) {
+      showToast('🔒 30 分鐘連續專注鎖定中，請專心完成本輪');
+      return;
+    }
+    if (isFragmentTimerRunning()) {
+      showToast('⏱️ 零碎倒數 20 分鐘進行中，可由頂部橫幅暫停');
+      return;
+    }
     const mins = cycleFocusCountdown();
     renderFullscreenPlayerModal();
     showToast(
@@ -3446,6 +3475,10 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (handleHabitModalAction(act, el)) {
+    return;
+  }
+
   if (act === 'dex-challenge-boss') {
     const bossId = el.dataset.bossId;
     await loadAllAvailableDays();
@@ -3615,16 +3648,6 @@ elMain.addEventListener('click', async (e) => {
     const dayData = appState.daysCache.get(appState.user.currentDay) || (await loadDayData(appState.user.currentDay));
     if (!dayData) return;
 
-    // 點擊頂部一鍵開始鈕時，若尚未啟動倒數就自動幫忙啟動剩餘分鐘數番茄鐘
-    if (action === 'habit-next-step' && getFocusCountdownRemainingSec() <= 0) {
-      const h = appState.user.habit;
-      const goalSec = (h?.dailyGoalMinutes || 30) * 60;
-      const todaySec = getTodayStudySeconds();
-      const remMins = todaySec < goalSec ? Math.max(5, Math.ceil((goalSec - todaySec) / 60)) : h?.dailyGoalMinutes || 30;
-      startFocusCountdown(remMins);
-      showToast(`🍅 已自動開啟 ${remMins} 分鐘專注倒數！`);
-    }
-
     if (stage === 'triage') {
       openTriageModal(dayData.vocab, `Day ${dayData.day} 單字快篩`);
     } else if (stage === 'listen') {
@@ -3658,19 +3681,22 @@ elMain.addEventListener('click', async (e) => {
     return;
   }
 
-  if (action === 'habit-toggle-countdown') {
-    if (getFocusCountdownRemainingSec() > 0) {
-      stopFocusCountdown();
-      showToast('已取消本次倒數計時（已累計的秒數仍保留在能量環）');
+  if (action === 'habit-toggle-fragment') {
+    toggleFragmentTimer();
+    return;
+  }
+
+  if (action === 'habit-toggle-deep-focus') {
+    if (isDeepFocusRunning()) {
+      openDeepFocusAbortConfirmModal();
     } else {
-      const h = appState.user.habit;
-      const goalSec = (h?.dailyGoalMinutes || 30) * 60;
-      const todaySec = getTodayStudySeconds();
-      const mins = todaySec < goalSec ? Math.max(5, Math.ceil((goalSec - todaySec) / 60)) : h?.dailyGoalMinutes || 30;
-      startFocusCountdown(mins);
-      playBubblePop();
-      showToast(`🍅 已開始 ${mins}:00 專注倒數！時間到會語音祝賀並自動記帳`);
+      startDeepFocus();
     }
+    return;
+  }
+
+  if (action === 'habit-reset-fragment') {
+    resetTodayFragmentTimer();
     return;
   }
 
@@ -3693,7 +3719,7 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'habit-set-goal') {
     const mins = Number(actionEl.dataset.min);
-    if ([15, 30, 45].includes(mins)) {
+    if ([15, 30, 45, 50].includes(mins)) {
       appState.user.habit.dailyGoalMinutes = mins;
       persistUser();
       await renderTodayTab();
