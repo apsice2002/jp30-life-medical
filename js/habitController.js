@@ -178,10 +178,11 @@ export function createHabitController(ctx) {
   let focusCountdownMinutes = 0;
   let tickIntervalId = null;
 
-  // 零碎時間 20 分倒數狀態（可隨時暫停續算、當日自動存檔）
+  // 零碎時間 20 分倒數狀態（可隨時暫停續算、當日自動存檔、隔日無論是否達成一律重置為 20:00）
   let fragmentRunningSince = null;
   let fragmentSessionDate = '';
   let fragmentTickCreditedSec = 0;
+  let lastObservedDate = getTodayDateStr();
 
   // 連續專注 30 分鎖定狀態（禁止切換視窗、唯一 1 次 3 秒內誤觸寬限）
   let deepFocusStartedAt = null;
@@ -908,12 +909,12 @@ export function createHabitController(ctx) {
     const fragMeta = document.getElementById('habit-frag-meta');
     if (fragMeta) {
       fragMeta.textContent = fragDone
-        ? '今日已達標 ✅（明日重置）'
+        ? '今日已達標 ✅（明日重算 20:00）'
         : fragRunning
-          ? `計時中・已用 ${formatMmSs(fragUsed)}`
+          ? `計時中・已用 ${formatMmSs(fragUsed)}（未滿隔日重算）`
           : fragUsed > 0
-            ? `已累 ${formatMmSs(fragUsed)}・可隨時續算`
-            : '可隨時暫停，當日自動累加';
+            ? `已累 ${formatMmSs(fragUsed)}・未滿隔日重算 20:00`
+            : '每日必達｜未滿隔日重算 20:00';
     }
     const fragBtn = document.getElementById('habit-frag-btn');
     if (fragBtn) {
@@ -981,10 +982,32 @@ export function createHabitController(ctx) {
     }
   }
 
+  function checkDateRollover(nowMs = Date.now()) {
+    const today = getTodayDateStr();
+    let rolled = false;
+    // 跨日自動結算前一日零碎計時並停止，確保新的一天無論前日是否達成，都從滿額 20:00 重新開始
+    if (fragmentRunningSince && fragmentSessionDate && fragmentSessionDate !== today) {
+      flushFragmentSeconds({ keepRunning: false, nowMs });
+      rolled = true;
+    }
+    if (today !== lastObservedDate) {
+      lastObservedDate = today;
+      rolled = true;
+    }
+    if (rolled) {
+      syncHabitLiveDom();
+      if (appState.activeTab === 'today') {
+        renderTodayTab();
+      }
+    }
+    return rolled;
+  }
+
   function ensureTickLoop() {
     if (tickIntervalId || typeof setInterval === 'undefined' || typeof document === 'undefined') return;
     tickIntervalId = setInterval(() => {
       const nowMs = Date.now();
+      checkDateRollover(nowMs);
       const hasAudio = Boolean(audioStartedAt);
       const hasCountdown = Boolean(focusCountdownEndAt);
       const hasFragment = Boolean(fragmentRunningSince);
@@ -992,12 +1015,9 @@ export function createHabitController(ctx) {
       const recentlyInteractive =
         document.visibilityState === 'visible' && nowMs - lastInteractiveAt <= 45000;
 
-      // 零碎 20 分倒數檢查（跨日／完成／每 5 秒落盤）
+      // 零碎 20 分倒數檢查（完成／每 5 秒落盤）
       if (hasFragment) {
-        const today = getTodayDateStr();
-        if (fragmentSessionDate && fragmentSessionDate !== today) {
-          flushFragmentSeconds({ keepRunning: true, nowMs });
-        } else if (getFragmentRemainingSeconds(nowMs) <= 0) {
+        if (getFragmentRemainingSeconds(nowMs) <= 0) {
           completeFragmentTimer(nowMs);
         } else if (nowMs - fragmentRunningSince >= 5000) {
           flushFragmentSeconds({ keepRunning: true, nowMs });
@@ -1071,7 +1091,8 @@ export function createHabitController(ctx) {
           handleDeepFocusWindowLeave('hidden');
         }
       } else if (document.visibilityState === 'visible') {
-        if (fragmentRunningSince) {
+        const rolled = checkDateRollover();
+        if (!rolled && fragmentRunningSince) {
           flushFragmentSeconds({ keepRunning: true });
         }
         if (deepFocusEndAt) {
@@ -1106,6 +1127,7 @@ export function createHabitController(ctx) {
         clearTimeout(deepFocusBlurCheckTimer);
         deepFocusBlurCheckTimer = null;
       }
+      checkDateRollover();
       if (deepFocusEndAt) {
         handleDeepFocusWindowReturn();
       }
@@ -1353,12 +1375,12 @@ export function createHabitController(ctx) {
             </div>
             <div id="habit-frag-meta" class="habit-timer-meta">${
               fragDone
-                ? '今日已達標 ✅（明日重置）'
+                ? '今日已達標 ✅（明日重算 20:00）'
                 : fragRunning
-                  ? `計時中・已用 ${formatMmSs(fragUsed)}`
+                  ? `計時中・已用 ${formatMmSs(fragUsed)}（未滿隔日重算）`
                   : fragUsed > 0
-                    ? `已累 ${formatMmSs(fragUsed)}・可隨時續算`
-                    : '可隨時暫停，當日自動累加'
+                    ? `已累 ${formatMmSs(fragUsed)}・未滿隔日重算 20:00`
+                    : '每日必達｜未滿隔日重算 20:00'
             }</div>
             <button type="button" id="habit-frag-btn" class="habit-timer-btn" data-action="habit-toggle-fragment" ${fragDone && !fragRunning ? 'disabled' : ''}>${
               fragDone ? '✅ 今日已完成' : fragRunning ? '⏸ 暫停倒數' : fragUsed > 0 ? '▶️ 繼續倒數' : '▶️ 開始 20:00'

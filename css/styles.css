@@ -1229,8 +1229,9 @@ a {
 
 .map-day-num {
   flex-shrink: 0;
-  width: 44px;
+  min-width: 48px;
   height: 44px;
+  padding: 0 5px;
   border-radius: 12px;
   background: var(--surface-subtle);
   color: var(--ink);
@@ -1241,6 +1242,38 @@ a {
   align-items: center;
   justify-content: center;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-day-num.has-date {
+  min-width: 54px;
+}
+
+.map-day-date {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.map-day-sub {
+  font-size: 10px;
+  font-weight: 800;
+  opacity: 0.78;
+  margin-top: 2px;
+}
+
+.map-day-card.is-today-day {
+  border-color: #F59E0B;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.16);
+}
+
+.map-day-card.is-today-day .map-day-num {
+  background: linear-gradient(135deg, #F59E0B, #EA580C);
+  color: #FFFFFF;
+}
+
+.map-day-card.is-today-day .map-day-sub {
+  opacity: 0.95;
 }
 
 .map-day-card.completed .map-day-num {

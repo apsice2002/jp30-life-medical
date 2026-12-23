@@ -12,6 +12,7 @@ import {
   resetState,
   recordDailyActivity,
   getLastStorageError,
+  getTodayDateStr,
 } from './storage.js';
 import {
   SYSTEM_DEFAULT_VOICE_URI,
@@ -716,6 +717,49 @@ const {
 });
 
 /* ==========================================================================
+   Day 10 (= 12/23) 起日曆日期對照工具
+   ========================================================================== */
+
+const DAY10_ANCHOR_YEAR = 2026;
+const DAY10_ANCHOR_MONTH = 11; // 0-indexed: 11 = 12 月
+const DAY10_ANCHOR_DAY = 23;
+
+function getDayCalendarMeta(dayNum) {
+  const n = Number(dayNum);
+  if (!Number.isInteger(n) || n < 10) return null;
+  const d = new Date(DAY10_ANCHOR_YEAR, DAY10_ANCHOR_MONTH, DAY10_ANCHOR_DAY + (n - 10));
+  const y = d.getFullYear();
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const shortDate = `${m}/${day}`;
+  const isToday = iso === getTodayDateStr();
+  return { iso, shortDate, isToday };
+}
+
+function formatDayBadge(dayNum) {
+  const meta = getDayCalendarMeta(dayNum);
+  if (!meta) return `Day ${dayNum} / 30`;
+  return meta.isToday ? `今天 ${meta.shortDate}` : `${meta.shortDate} (D${dayNum})`;
+}
+
+function formatDayShort(dayNum) {
+  const meta = getDayCalendarMeta(dayNum);
+  if (!meta) return `Day ${dayNum}`;
+  return meta.isToday ? `今天 ${meta.shortDate}` : meta.shortDate;
+}
+
+function formatDaySelectLabel(dayNum, title = '') {
+  const meta = getDayCalendarMeta(dayNum);
+  const prefix = !meta
+    ? `Day ${dayNum}`
+    : meta.isToday
+      ? `今天 ${meta.shortDate} (D${dayNum})`
+      : `${meta.shortDate} (D${dayNum})`;
+  return title ? `${prefix}：${title}` : prefix;
+}
+
+/* ==========================================================================
    Header & Bottom Nav 更新
    ========================================================================== */
 
@@ -725,8 +769,8 @@ function updateHeaderAndBadges() {
   const completedCount = appState.user.completedDays.length;
   const isDone = appState.user.completedDays.includes(dayNum);
 
-  elHeaderDayBadge.textContent = `Day ${dayNum} / 30`;
-  elHeaderTitle.textContent = meta ? meta.title : `Day ${dayNum}`;
+  elHeaderDayBadge.textContent = formatDayBadge(dayNum);
+  elHeaderTitle.textContent = meta ? meta.title : formatDayShort(dayNum);
 
   elBtnCheckin.classList.toggle('completed', isDone);
   elBtnCheckin.setAttribute('aria-pressed', String(isDone));
@@ -816,7 +860,7 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
           <div class="vocab-badges">
             <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
             <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
-            ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+            ${showDayTag ? `<span class="day-mini-tag">${formatDayShort(v.day)}</span>` : ''}
             ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
             ${showWeakDots || flagged ? renderWeakDotsHtml(v.id) : ''}
           </div>
@@ -916,7 +960,7 @@ function renderPatternCardHtml(p, { showDayTag = false } = {}) {
     <article class="pattern-card">
       <div class="pattern-head">
         <div>
-          ${showDayTag ? `<span class="day-mini-tag" style="margin-bottom:4px;display:inline-block;">Day ${p.day}</span>` : ''}
+          ${showDayTag ? `<span class="day-mini-tag" style="margin-bottom:4px;display:inline-block;">${formatDayShort(p.day)}</span>` : ''}
           <div class="pattern-formula">${escapeHtml(formulaMain)}</div>
           ${formulaSub}
         </div>
@@ -1366,8 +1410,8 @@ async function renderTodayTab() {
 
     <!-- 上一天 / 下一天快速切換 -->
     <div class="day-pager">
-      ${prevDay ? `<button type="button" class="btn btn-secondary" data-action="go-day" data-day="${prevDay}">← Day ${prevDay}</button>` : '<span></span>'}
-      ${nextDay ? `<button type="button" class="btn btn-primary" data-action="go-day" data-day="${nextDay}">Day ${nextDay} →</button>` : '<span></span>'}
+      ${prevDay ? `<button type="button" class="btn btn-secondary" data-action="go-day" data-day="${prevDay}">← ${formatDayShort(prevDay)}</button>` : '<span></span>'}
+      ${nextDay ? `<button type="button" class="btn btn-primary" data-action="go-day" data-day="${nextDay}">${formatDayShort(nextDay)} →</button>` : '<span></span>'}
     </div>
   `;
 
@@ -1472,7 +1516,7 @@ async function renderVocabTab() {
     `<option value="all" ${selectedDayVal === 'all' ? 'selected' : ''}>全部已開放（Day 1–${availableDays[availableDays.length - 1] || 1}）</option>`,
     ...availableDays.map((d) => {
       const meta = appState.syllabus.days.find((x) => x.day === d);
-      return `<option value="${d}" ${selectedDayVal === String(d) ? 'selected' : ''}>Day ${d}：${escapeHtml(meta?.title || '')}</option>`;
+      return `<option value="${d}" ${selectedDayVal === String(d) ? 'selected' : ''}>${escapeHtml(formatDaySelectLabel(d, meta?.title || ''))}</option>`;
     }),
   ].join('');
 
@@ -1526,21 +1570,27 @@ function renderMapTab() {
         .map((d) => {
           const isCurrent = d.day === appState.user.currentDay;
           const isDone = completedSet.has(d.day);
+          const cal = getDayCalendarMeta(d.day);
+          const isTodayCard = Boolean(cal?.isToday);
           const badgeHtml = isDone
             ? '<span class="status-badge done">已完成 ✓</span>'
             : d.available
               ? '<span class="status-badge ready">可學習</span>'
               : '<span class="status-badge soon">即將推出</span>';
 
+          const dayNumHtml = cal
+            ? `<span class="map-day-date">${cal.shortDate}</span><span class="map-day-sub">${cal.isToday ? '今天' : `D${d.day}`}</span>`
+            : `<span>D${d.day}</span>`;
+
           return `
             <button
               type="button"
-              class="map-day-card ${isCurrent ? 'current' : ''} ${isDone ? 'completed' : ''} ${!d.available ? 'locked' : ''}"
+              class="map-day-card ${isCurrent ? 'current' : ''} ${isTodayCard ? 'is-today-day' : ''} ${isDone ? 'completed' : ''} ${!d.available ? 'locked' : ''}"
               data-action="${d.available ? 'go-day' : 'locked-day'}"
               data-day="${d.day}"
             >
-              <div class="map-day-num">
-                <span>D${d.day}</span>
+              <div class="map-day-num ${cal ? 'has-date' : ''}">
+                ${dayNumHtml}
               </div>
               <div class="map-day-body">
                 <div class="map-day-head">
@@ -1865,7 +1915,7 @@ function renderSentenceCardHtml(v, idx, { showDayTag = false, showKanji = false 
           <div class="vocab-badges">
             <span class="track-tag ${isMed ? 'medical' : 'life'}">${isMed ? '醫療' : '生活'}</span>
             <span class="pos-mini-tag pos-${escapeHtml(pos.type)}" title="${escapeHtml(pos.label)}">${escapeHtml(pos.shortLabel || pos.label)}</span>
-            ${showDayTag ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
+            ${showDayTag ? `<span class="day-mini-tag">${formatDayShort(v.day)}</span>` : ''}
             ${flagged ? renderWeakTierBadgeHtml(v.id) : ''}
           </div>
           <div class="vocab-top-line">
@@ -1968,7 +2018,7 @@ async function renderSentencesTab() {
     `<option value="all" ${selectedDayVal === 'all' ? 'selected' : ''}>全部已開放（Day 1–${availableDays[availableDays.length - 1] || 1}）</option>`,
     ...availableDays.map((d) => {
       const meta = appState.syllabus.days.find((x) => x.day === d);
-      return `<option value="${d}" ${selectedDayVal === String(d) ? 'selected' : ''}>Day ${d}：${escapeHtml(meta?.title || '')}</option>`;
+      return `<option value="${d}" ${selectedDayVal === String(d) ? 'selected' : ''}>${escapeHtml(formatDaySelectLabel(d, meta?.title || ''))}</option>`;
     }),
   ].join('');
 
