@@ -870,6 +870,7 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
           </div>
           <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
           <div class="vocab-note">${escapeHtml(v.note)}</div>
+          ${v.memoryTip ? `<div class="vocab-memory"><span class="vocab-memory-tag">🧠 記憶法</span>${escapeHtml(v.memoryTip)}</div>` : ''}
           ${!expanded ? '<div class="vocab-expand-hint">點擊展開口語例句 ▾</div>' : ''}
         </div>
         <div class="vocab-actions-right">
@@ -1442,6 +1443,7 @@ function getFilteredVocabList() {
         (v.kanji || '').toLowerCase().includes(q) ||
         v.meaning.toLowerCase().includes(q) ||
         v.note.toLowerCase().includes(q) ||
+        (v.memoryTip || '').toLowerCase().includes(q) ||
         v.exampleKana.toLowerCase().includes(q) ||
         v.exampleZh.toLowerCase().includes(q)
     );
@@ -1923,6 +1925,7 @@ function renderSentenceCardHtml(v, idx, { showDayTag = false, showKanji = false 
             ${kanjiHtml}
           </div>
           <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
+          ${v.memoryTip ? `<div class="vocab-memory"><span class="vocab-memory-tag">🧠 記憶法</span>${escapeHtml(v.memoryTip)}</div>` : ''}
         </div>
         <div class="vocab-actions-right">
           <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
@@ -2288,6 +2291,7 @@ function renderTriageModal() {
               ? `
             <div class="triage-meaning">${escapeHtml(v.meaning)}</div>
             ${v.note ? `<div class="triage-note">💡 ${escapeHtml(v.note)}</div>` : ''}
+            ${v.memoryTip ? `<div class="triage-memory">🧠 <strong>記憶法：</strong>${escapeHtml(v.memoryTip)}</div>` : ''}
           `
               : `<button type="button" class="btn btn-secondary" style="margin-top:12px;padding:6px 14px;font-size:12.5px;" data-modal-action="triage-peek">👁 點一下看中文意思</button>`
           }
@@ -2461,6 +2465,7 @@ function renderVocabExtendModal() {
             </div>
           </div>
           ${v.note ? `<div class="vocab-note" style="margin-top:8px;">💡 ${escapeHtml(v.note)}</div>` : ''}
+          ${v.memoryTip ? `<div class="ve-memory-box"><strong>🧠 記憶法：</strong>${escapeHtml(v.memoryTip)}</div>` : ''}
           <div class="ve-hero-audio-row">
             <button type="button" class="btn btn-primary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="1">🔊 正常朗讀</button>
             <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="0.6">🐢 0.6x 慢速拆解</button>

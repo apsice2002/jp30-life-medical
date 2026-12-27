@@ -415,6 +415,7 @@ export function createPlayerController(ctx) {
         <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
         ${exampleBoxHtml}
         ${!isSentence && item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
+        ${!isDialogue && item.memoryTip ? `<div class="fs-memory">🧠 ${escapeHtml(item.memoryTip)}</div>` : ''}
       `;
 
     const modeBtnLabel = isSentence ? getSentenceModeLabel(mode) : getBlindModeLabel(mode);

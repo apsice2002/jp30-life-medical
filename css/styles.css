@@ -1125,6 +1125,34 @@ a {
   -webkit-line-clamp: unset;
 }
 
+.vocab-memory {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+}
+
+.vocab-memory-tag {
+  font-weight: 800;
+  margin-right: 5px;
+  color: #B45309;
+}
+
+.vocab-item.mode-compact .vocab-memory {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vocab-item.expanded.mode-compact .vocab-memory {
+  -webkit-line-clamp: unset;
+}
+
 .vocab-badges {
   display: flex;
   align-items: center;
@@ -2981,6 +3009,18 @@ a {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.fs-memory {
+  color: #FDE68A;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 10px;
+  padding: 6px 12px;
+  margin-top: 10px;
+  max-width: 92%;
+  font-size: clamp(0.85rem, 3.2vw, 1.02rem);
+  line-height: 1.4;
 }
 
 .fs-controls {
@@ -5239,6 +5279,40 @@ a {
   max-width: 100%;
 }
 
+.triage-memory {
+  font-size: 12px;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 9px;
+  padding: 5px 9px;
+  margin-top: 6px;
+  max-width: 100%;
+  line-height: 1.45;
+}
+
+.ve-memory-box {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-top: 8px;
+}
+
+.quiz-memory-tip {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #92400E;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  padding: 5px 8px;
+  margin-top: 6px;
+}
+
 .triage-replay-btn {
   margin-top: 12px;
   padding: 5px 13px;
@@ -6776,5 +6850,18 @@ a {
   html[data-theme="night"] .deep-focus-stat-box.is-success {
     background: #173328;
     border-color: rgba(134, 239, 172, 0.4);
+  }
+
+  html[data-theme="night"] .vocab-memory,
+  html[data-theme="night"] .triage-memory,
+  html[data-theme="night"] .ve-memory-box,
+  html[data-theme="night"] .quiz-memory-tip {
+    background: #33291A;
+    border-color: rgba(251, 191, 36, 0.32);
+    color: #FDE68A;
+  }
+
+  html[data-theme="night"] .vocab-memory-tag {
+    color: #FCD34D;
   }
 }

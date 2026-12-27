@@ -142,7 +142,7 @@ function validateDayFiles() {
         const v = data.vocab[i];
         const ctx = `vocab[${i}] (${v?.id || 'no-id'})`;
 
-        for (const f of ['id', 'track', 'kana', 'meaning', 'note', 'exampleJa', 'exampleKana', 'exampleZh']) {
+        for (const f of ['id', 'track', 'kana', 'meaning', 'note', 'memoryTip', 'exampleJa', 'exampleKana', 'exampleZh']) {
           if (!isNonEmptyString(v?.[f])) {
             addError(relPath, `${ctx} 缺少欄位或為空字串：${f}`);
           }

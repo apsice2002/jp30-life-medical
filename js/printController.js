@@ -128,7 +128,7 @@ export function createPrintController(ctx) {
               ${kanjiHtml}
             </div>
             ${opts.showMeaning ? `<div class="a4-meaning">${escapeHtml(v.meaning)}</div>` : ''}
-            <div class="a4-note">${escapeHtml(v.note)}</div>
+            <div class="a4-note">${escapeHtml(v.memoryTip ? `🧠 ${v.memoryTip}` : v.note)}</div>
           </div>
         </div>
       `);

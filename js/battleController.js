@@ -586,16 +586,19 @@ export function createBattleController(ctx) {
       } else if (current.vocab) {
         const v = current.vocab;
         const kanjiPart = v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
+        const memLine = v.memoryTip ? `<div class="quiz-memory-tip">🧠 記憶法：${escapeHtml(v.memoryTip)}</div>` : '';
         if (quiz.lastMasteredWord) {
           feedbackHtml = `
             <div class="quiz-feedback-box ok">
               🎉 <strong>弱點徹底畢業！</strong>「${escapeHtml(v.kana)}${kanjiPart}」通過記憶盒考驗，獲得 <strong>+15 XP・+40 円</strong>！
+              ${memLine}
             </div>
           `;
         } else if (quiz.lastDemotedWord) {
           feedbackHtml = `
             <div class="quiz-feedback-box ok">
               📦 <strong>記憶盒晉升！</strong>「${escapeHtml(v.kana)}${kanjiPart}」已從 🔴非常不熟 降級為 <strong>🟠很不熟</strong>（+5 XP・+15 円）！
+              ${memLine}
             </div>
           `;
         } else if (isCorrect) {
@@ -609,6 +612,7 @@ export function createBattleController(ctx) {
             <div class="quiz-feedback-box ok">
               ${quiz.lastWasCrit ? '⚡ <strong>秒答暴擊！</strong>' : '✅ <strong>攻擊命中！</strong>'}
               <strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)} ${weakNote}
+              ${memLine}
             </div>
           `;
         } else {
@@ -616,6 +620,7 @@ export function createBattleController(ctx) {
             <div class="quiz-feedback-box ng">
               ❌ 正確答案：<strong>${escapeHtml(v.kana)}${kanjiPart}</strong>＝${escapeHtml(v.meaning)}<br/>
               <span style="font-size:12px;">${quiz.lastEscalatedWeak ? '再次答錯，已升級至「🔴 非常不熟」重點記憶盒！' : '已自動收錄至「🟠 很不熟」弱點記憶盒 🚩'}</span>
+              ${memLine}
             </div>
           `;
         }
