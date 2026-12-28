@@ -1560,10 +1560,26 @@ async function renderVocabTab() {
   updatePlayingHighlight();
 }
 
-function renderMapTab() {
+function scrollMapToTodayCard({ behavior = 'smooth' } = {}) {
+  const target =
+    elMain.querySelector('.map-day-card.is-today-day') ||
+    elMain.querySelector('.map-day-card.current');
+  if (!target) return false;
+  requestAnimationFrame(() => {
+    target.scrollIntoView({ behavior, block: 'center' });
+    target.classList.remove('is-scroll-focus');
+    void target.offsetWidth;
+    target.classList.add('is-scroll-focus');
+  });
+  return true;
+}
+
+function renderMapTab({ autoScroll = false } = {}) {
   const completedSet = new Set(appState.user.completedDays);
   const completedCount = completedSet.size;
   const pct = Math.round((completedCount / 30) * 100);
+  const todayEntry = appState.syllabus.days.find((d) => getDayCalendarMeta(d.day)?.isToday);
+  const todayCal = todayEntry ? getDayCalendarMeta(todayEntry.day) : null;
 
   const phasesHtml = appState.syllabus.phases
     .map((phase) => {
@@ -1627,9 +1643,18 @@ function renderMapTab() {
       <div class="map-progress-bar">
         <div class="map-progress-fill" style="width:${pct}%"></div>
       </div>
+      ${
+        todayCal
+          ? `<button type="button" class="map-jump-today-btn" data-action="map-scroll-today">📍 跳到今天（${todayCal.shortDate}）</button>`
+          : ''
+      }
     </section>
     ${phasesHtml}
   `;
+
+  if (autoScroll) {
+    scrollMapToTodayCard({ behavior: 'smooth' });
+  }
 }
 
 function getFilteredWeakVocab({ tierOverride = null, trackOverride = null } = {}) {
@@ -2085,7 +2110,7 @@ async function renderSentencesTab() {
   updatePlayingHighlight();
 }
 
-async function renderCurrentTab() {
+async function renderCurrentTab({ autoScrollMap = false } = {}) {
   updateHeaderAndBadges();
   switch (appState.activeTab) {
     case 'today':
@@ -2098,7 +2123,7 @@ async function renderCurrentTab() {
       await renderSentencesTab();
       break;
     case 'map':
-      renderMapTab();
+      renderMapTab({ autoScroll: autoScrollMap });
       break;
     case 'weak':
       await renderWeakTab();
@@ -2982,10 +3007,18 @@ elBottomNav.addEventListener('click', (e) => {
   const btn = e.target.closest('.nav-item');
   if (!btn) return;
   const tab = btn.dataset.tab;
-  if (!tab || tab === appState.activeTab) return;
+  if (!tab) return;
+  if (tab === appState.activeTab) {
+    if (tab === 'map') {
+      scrollMapToTodayCard({ behavior: 'smooth' });
+    }
+    return;
+  }
   appState.activeTab = tab;
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  renderCurrentTab();
+  if (tab !== 'map') {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+  renderCurrentTab({ autoScrollMap: tab === 'map' });
 });
 
 // Modal 事件委派
@@ -4388,6 +4421,11 @@ elMain.addEventListener('click', async (e) => {
       appState.user.settings.vocabViewMode === 'compact' ? 'card' : 'compact';
     persistUser();
     await renderVocabTab();
+    return;
+  }
+
+  if (action === 'map-scroll-today') {
+    scrollMapToTodayCard({ behavior: 'smooth' });
     return;
   }
 

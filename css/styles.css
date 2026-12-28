@@ -1237,6 +1237,7 @@ a {
   align-items: flex-start;
   gap: 11px;
   margin-bottom: 8px;
+  scroll-margin-top: 120px;
   transition: border-color 0.15s ease;
 }
 
@@ -1302,6 +1303,35 @@ a {
 
 .map-day-card.is-today-day .map-day-sub {
   opacity: 0.95;
+}
+
+.map-jump-today-btn {
+  margin-top: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #F59E0B;
+  background: #FFFBEB;
+  color: #92400E;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes mapTodayPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+  }
+  65% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0);
+  }
+  100% {
+    box-shadow: 0 3px 10px rgba(245, 158, 11, 0.16);
+  }
+}
+
+.map-day-card.is-scroll-focus {
+  animation: mapTodayPulse 1.15s ease-out;
 }
 
 .map-day-card.completed .map-day-num {
@@ -6863,5 +6893,11 @@ a {
 
   html[data-theme="night"] .vocab-memory-tag {
     color: #FCD34D;
+  }
+
+  html[data-theme="night"] .map-jump-today-btn {
+    background: #3B2D18;
+    border-color: #F59E0B;
+    color: #FDE68A;
   }
 }
