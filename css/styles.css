@@ -2845,6 +2845,7 @@ a {
   z-index: 95;
   width: 100vw;
   height: 100dvh;
+  container-type: size;
   background: radial-gradient(circle at 50% 25%, #132338 0%, #0B1220 70%);
   color: #F8FAFC;
   display: flex;
@@ -2853,6 +2854,284 @@ a {
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
   box-sizing: border-box;
   overflow: hidden;
+}
+
+.fs-header {
+  flex-shrink: 0;
+}
+
+.fs-top-phase {
+  display: none;
+  margin-bottom: 0;
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
+.fs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.fs-hero-grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fs-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.fs-hero-media {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 手機直拿時自動旋轉 90° 變身橫幅大字播放器 */
+.fullscreen-player.is-rotated {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100dvh;
+  height: 100vw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+  padding: 10px calc(env(safe-area-inset-top, 0px) + 12px) 10px calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+
+.fullscreen-player.is-landscape:not(.is-rotated) {
+  padding: 10px calc(env(safe-area-inset-right, 0px) + 12px) 10px calc(env(safe-area-inset-left, 0px) + 12px);
+}
+
+.fullscreen-player.is-landscape .fs-top-phase {
+  display: inline-flex;
+}
+
+.fullscreen-player.is-landscape .fs-stage-phase {
+  display: none;
+}
+
+.fullscreen-player.is-landscape .fs-counter {
+  font-size: 12.5px;
+}
+
+.fullscreen-player.is-landscape .fs-track-pill,
+.fullscreen-player.is-landscape .fs-mini-btn {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-bar {
+  margin-top: 5px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-head {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-info {
+  font-size: 10.5px;
+  gap: 4px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-nav-btn {
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-pills {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  gap: 4px;
+}
+
+.fullscreen-player.is-landscape .fs-chunk-pill {
+  padding: 2px 4px;
+  font-size: 10px;
+}
+
+.fullscreen-player.is-landscape .fs-body {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* 左側窄工具列：維持小巧尺寸，把空間讓給中央單字與圖片 */
+.fullscreen-player.is-landscape .fs-options-bar {
+  width: 118px;
+  flex-shrink: 0;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 5px;
+  margin-top: 0;
+  overflow-y: auto;
+}
+
+.fullscreen-player.is-landscape .fs-opt-chip {
+  padding: 4px 7px;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fullscreen-player.is-landscape .fs-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 8px;
+  overflow-y: auto;
+  justify-content: center;
+}
+
+.fullscreen-player.is-landscape .fs-hero-grid.has-image {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.fullscreen-player.is-landscape .fs-hero-grid.has-image .fs-hero-text {
+  flex: 1;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.fullscreen-player.is-landscape .fs-kana {
+  font-size: 3.4rem;
+  font-size: clamp(2.6rem, 16cqh, 5.6rem);
+  line-height: 1.12;
+  max-width: 100%;
+}
+
+.fullscreen-player.is-landscape .fs-kana.len-lg {
+  font-size: 2.8rem;
+  font-size: clamp(2.1rem, 12.5cqh, 4.3rem);
+}
+
+.fullscreen-player.is-landscape .fs-kana.len-xl {
+  font-size: 2.2rem;
+  font-size: clamp(1.7rem, 10cqh, 3.3rem);
+}
+
+.fullscreen-player.is-landscape .fs-kanji {
+  font-size: 1.8rem;
+  font-size: clamp(1.3rem, 7.2cqh, 2.6rem);
+  margin-top: 4px;
+  line-height: 1.18;
+}
+
+.fullscreen-player.is-landscape .fs-meaning {
+  font-size: 1.75rem;
+  font-size: clamp(1.35rem, 7.5cqh, 2.55rem);
+  margin-top: 8px;
+  color: #F1F5F9;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.fullscreen-player.is-landscape .fs-note {
+  font-size: 0.9rem;
+  font-size: clamp(0.8rem, 3.2cqh, 1rem);
+  margin-top: 6px;
+  max-width: 100%;
+  -webkit-line-clamp: 1;
+}
+
+.fullscreen-player.is-landscape .fs-memory {
+  font-size: 1.05rem;
+  font-size: clamp(0.92rem, 4.1cqh, 1.32rem);
+  margin-top: 8px;
+  padding: 6px 11px;
+  max-width: 100%;
+  line-height: 1.35;
+}
+
+.fullscreen-player.is-landscape .fs-memory-img {
+  width: 180px;
+  height: 180px;
+  width: clamp(148px, 48cqh, 240px);
+  height: clamp(148px, 48cqh, 240px);
+  border-radius: 18px;
+  border-width: 3px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+.fullscreen-player.is-landscape .fs-example-box {
+  margin-top: 8px;
+  padding: 8px 12px;
+  max-width: 100%;
+}
+
+.fullscreen-player.is-landscape .fs-example-jp {
+  font-size: 1.25rem;
+  font-size: clamp(1.05rem, 5cqh, 1.55rem);
+}
+
+.fullscreen-player.is-landscape .fs-example-zh {
+  font-size: 0.95rem;
+  font-size: clamp(0.85rem, 3.8cqh, 1.15rem);
+}
+
+/* 右側窄播放欄：緊湊垂直排列 */
+.fullscreen-player.is-landscape .fs-controls {
+  width: 60px;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding-top: 0;
+}
+
+.fullscreen-player.is-landscape .fs-ctrl-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.fullscreen-player.is-landscape .fs-ctrl-btn.primary {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}
+
+.fullscreen-player.is-landscape .fs-blind-box {
+  padding: 18px 24px;
+}
+
+.fullscreen-player.is-landscape.has-chunk-bar .fs-kana {
+  font-size: 2.9rem;
+  font-size: clamp(2.15rem, 13.5cqh, 4.7rem);
+}
+
+.fullscreen-player.is-landscape.has-chunk-bar .fs-memory-img {
+  width: 156px;
+  height: 156px;
+  width: clamp(128px, 42cqh, 210px);
+  height: clamp(128px, 42cqh, 210px);
 }
 
 .fs-top {
@@ -3106,19 +3385,10 @@ a {
   overflow: hidden;
 }
 
-.fs-memory-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 12px;
-  max-width: 94%;
-}
-
 .fs-memory-img {
   flex-shrink: 0;
-  width: 84px;
-  height: 84px;
+  width: 116px;
+  height: 116px;
   border-radius: 14px;
   object-fit: cover;
   border: 2px solid rgba(251, 191, 36, 0.55);
@@ -3131,9 +3401,11 @@ a {
   border: 1px solid rgba(251, 191, 36, 0.35);
   border-radius: 10px;
   padding: 6px 12px;
-  font-size: clamp(0.85rem, 3.2vw, 1.02rem);
+  margin-top: 10px;
+  max-width: 92%;
+  font-size: clamp(0.88rem, 3.2vw, 1.05rem);
   line-height: 1.4;
-  text-align: left;
+  text-align: center;
 }
 
 .fs-controls {

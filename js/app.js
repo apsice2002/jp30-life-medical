@@ -3338,10 +3338,34 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (act === 'fs-toggle-landscape' && appState.blindPlayer) {
+    const next = !(appState.user.settings.blindLandscape !== false);
+    appState.user.settings.blindLandscape = next;
+    persistUser();
+    renderFullscreenPlayerModal();
+    showToast(next ? '已切換為手機橫幅大字模式' : '已切換為直式顯示');
+    return;
+  }
+
   if (act === 'fs-extend' && appState.blindPlayer) {
     const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
     if (cur?.id) {
       await openVocabExtendModal(cur.id);
+    }
+    return;
+  }
+
+  if (act === 'fs-feedback' && appState.blindPlayer) {
+    const cur = appState.blindPlayer.playlist[appState.blindPlayer.index];
+    if (cur?.id) {
+      if (!appState.blindPlayer.paused) {
+        stopSpeech();
+        releaseWakeLock();
+        appState.blindPlayer.paused = true;
+        flushAudioStudySession({ keepRunning: false });
+        updateBlindPlayButtons();
+      }
+      openMnemonicFeedbackModal(cur.id);
     }
     return;
   }
@@ -4808,6 +4832,9 @@ if (elTownFsRoot) {
 window.addEventListener('resize', () => {
   if (appState.townFullscreen) {
     renderTownFullscreen();
+  }
+  if (appState.activeModal === 'fullscreen-player' && appState.blindPlayer) {
+    renderFullscreenPlayerModal();
   }
 });
 

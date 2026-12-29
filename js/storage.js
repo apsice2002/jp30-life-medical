@@ -139,6 +139,7 @@ export function getDefaultState() {
       blindChunkLoop: false,
       blindChunkRounds: 3, // 3 | 4 | 5 | 0 (0 = 無限循環)
       sentencePlayMode: 'ja_zh_ex', // 'ja_zh_ex' | 'ja2_zh_ex'
+      blindLandscape: true, // 連續盲聽預設橫幅大字模式
       soundEnabled: true,
       stageCollapsed: false,
     },
@@ -558,6 +559,7 @@ function sanitizeState(raw) {
       blindChunkLoop: Boolean(rawSettings.blindChunkLoop),
       blindChunkRounds: [0, 3, 4, 5].includes(rawSettings.blindChunkRounds) ? rawSettings.blindChunkRounds : 3,
       sentencePlayMode: rawSettings.sentencePlayMode === 'ja2_zh_ex' ? 'ja2_zh_ex' : 'ja_zh_ex',
+      blindLandscape: rawSettings.blindLandscape !== undefined ? Boolean(rawSettings.blindLandscape) : true,
       soundEnabled: rawSettings.soundEnabled !== undefined ? Boolean(rawSettings.soundEnabled) : true,
       stageCollapsed: Boolean(rawSettings.stageCollapsed),
     },

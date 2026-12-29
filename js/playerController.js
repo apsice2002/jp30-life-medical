@@ -334,6 +334,13 @@ export function createPlayerController(ctx) {
     const meaningText = item.meaning || item.zh || '';
     const exampleJpText = showKanji ? item.exampleJa || item.exampleKana || '' : item.exampleKana || '';
     const isHiddenByBlind = bp.blindMask && !bp.peeked && !bp.paused && bp.passNumber === 1 && bp.phase === 'ja';
+    const isPortraitDevice = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    const wantLandscape = appState.user.settings.blindLandscape !== false;
+    const shouldRotate = wantLandscape && isPortraitDevice;
+    const isLandscape = wantLandscape || !isPortraitDevice;
+    const kanaLen = String(item.kana || '').length;
+    const kanaSizeCls = kanaLen >= 11 ? 'len-xl' : kanaLen >= 7 ? 'len-lg' : '';
+    const mnImg = !isDialogue ? getMnemonicImageUrl(item.id) : '';
 
     const phaseText = bp.paused
       ? '⏸ 已暫停播放'
@@ -409,44 +416,47 @@ export function createPlayerController(ctx) {
         </div>
       `
       : `
-        ${isDialogue ? `<div class="fs-role-badge">${escapeHtml(item.roleIcon || '💬')} ${escapeHtml(item.role || '')}</div>` : ''}
-        <div class="fs-kana ${!bp.paused && bp.phase === 'ja' ? 'speaking-ja' : ''}">${escapeHtml(item.kana)}</div>
-        ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
-        ${isDialogue && showKanji && item.ja && item.ja !== item.kana ? `<div class="fs-kanji">${escapeHtml(item.ja)}</div>` : ''}
-        <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
-        ${exampleBoxHtml}
-        ${!isSentence && item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
-        ${
-          !isDialogue && item.memoryTip
-            ? (() => {
-                const mnImg = getMnemonicImageUrl(item.id);
-                return `<div class="fs-memory-wrap">${
-                  mnImg
-                    ? `<img src="${escapeHtml(mnImg)}" alt="${escapeHtml(item.kana)}" class="fs-memory-img" loading="lazy" decoding="async" />`
-                    : ''
-                }<div class="fs-memory">🧠 ${escapeHtml(item.memoryTip)}</div></div>`;
-              })()
-            : ''
-        }
+        <div class="fs-hero-grid ${mnImg ? 'has-image' : ''}">
+          <div class="fs-hero-text">
+            ${isDialogue ? `<div class="fs-role-badge">${escapeHtml(item.roleIcon || '💬')} ${escapeHtml(item.role || '')}</div>` : ''}
+            <div class="fs-kana ${kanaSizeCls} ${!bp.paused && bp.phase === 'ja' ? 'speaking-ja' : ''}">${escapeHtml(item.kana)}</div>
+            ${hasKanji ? `<div class="fs-kanji">${escapeHtml(item.kanji)}</div>` : ''}
+            ${isDialogue && showKanji && item.ja && item.ja !== item.kana ? `<div class="fs-kanji">${escapeHtml(item.ja)}</div>` : ''}
+            <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
+            ${exampleBoxHtml}
+            ${!isSentence && item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
+            ${!isDialogue && item.memoryTip ? `<div class="fs-memory">🧠 ${escapeHtml(item.memoryTip)}</div>` : ''}
+          </div>
+          ${
+            mnImg
+              ? `<div class="fs-hero-media"><img src="${escapeHtml(mnImg)}" alt="${escapeHtml(item.kana)}" class="fs-memory-img" loading="lazy" decoding="async" /></div>`
+              : ''
+          }
+        </div>
       `;
 
     const modeBtnLabel = isSentence ? getSentenceModeLabel(mode) : getBlindModeLabel(mode);
     const modeBtnActive = isSentence ? mode === 'ja2_zh_ex' : mode !== 'ja2';
 
     elModalRoot.innerHTML = `
-      <div class="fullscreen-player ${isChunkMode ? 'has-chunk-bar' : ''}" role="region" aria-label="全螢幕大字聽力播放器">
-        <div>
+      <div class="fullscreen-player ${isLandscape ? 'is-landscape' : ''} ${shouldRotate ? 'is-rotated' : ''} ${isChunkMode ? 'has-chunk-bar' : ''}" role="region" aria-label="全螢幕大字聽力播放器">
+        <div class="fs-header">
           <div class="fs-top">
             <div class="fs-progress-group">
               <span class="fs-counter">${counterText}</span>
               ${topTagHtml}
+              <span class="fs-phase-badge fs-top-phase ${phaseCls}">${phaseText}</span>
             </div>
             <div class="fs-top-actions">
+              <button type="button" class="fs-mini-btn" data-modal-action="fs-toggle-landscape">${wantLandscape ? '📱 直式' : '📱 橫幅'}</button>
               <button type="button" class="fs-mini-btn" data-modal-action="fs-minimize">縮小</button>
               <button type="button" class="fs-mini-btn close" data-modal-action="fs-close">✕ 結束</button>
             </div>
           </div>
+          ${chunkBarHtml}
+        </div>
 
+        <div class="fs-body">
           <div class="fs-options-bar">
             <button type="button" class="fs-opt-chip ${bp.blindMask ? 'active' : ''}" data-modal-action="fs-toggle-mask">
               ${bp.blindMask ? '🙈 盲聽遮罩' : '👁 顯示字幕'}
@@ -476,28 +486,28 @@ export function createPlayerController(ctx) {
               ${getFocusCountdownLabel ? getFocusCountdownLabel() : '⏱ 不定時'}
             </button>
           </div>
-          ${chunkBarHtml}
-        </div>
 
-        <div class="fs-stage">
-          <div class="fs-phase-badge ${phaseCls}">${phaseText}</div>
-          ${stageBodyHtml}
-        </div>
+          <div class="fs-stage">
+            <div class="fs-phase-badge fs-stage-phase ${phaseCls}">${phaseText}</div>
+            ${stageBodyHtml}
+          </div>
 
-        <div class="fs-controls">
-          <button type="button" class="fs-ctrl-btn" data-modal-action="fs-prev" aria-label="上一句">⏮</button>
-          <button type="button" class="fs-ctrl-btn primary" data-modal-action="fs-toggle-pause" aria-label="${bp.paused ? '繼續播放' : '暫停播放'}">
-            ${bp.paused ? '▶' : '⏸'}
-          </button>
-          <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一句">⏭</button>
-          ${
-            !isDialogue
-              ? `
-              <button type="button" class="fs-ctrl-btn" data-modal-action="fs-extend" aria-label="延伸學習此單字">✨</button>
-              <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" title="點擊切換：非常不熟 🔴 ➔ 很不熟 🟠 ➔ 已會移出" aria-label="切換弱點分級">${weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩'}</button>
-            `
-              : ''
-          }
+          <div class="fs-controls">
+            <button type="button" class="fs-ctrl-btn" data-modal-action="fs-prev" aria-label="上一句">⏮</button>
+            <button type="button" class="fs-ctrl-btn primary" data-modal-action="fs-toggle-pause" aria-label="${bp.paused ? '繼續播放' : '暫停播放'}">
+              ${bp.paused ? '▶' : '⏸'}
+            </button>
+            <button type="button" class="fs-ctrl-btn" data-modal-action="fs-next" aria-label="下一句">⏭</button>
+            ${
+              !isDialogue
+                ? `
+                <button type="button" class="fs-ctrl-btn" data-modal-action="fs-extend" aria-label="延伸學習此單字" title="延伸學習">✨</button>
+                <button type="button" class="fs-ctrl-btn" data-modal-action="fs-feedback" aria-label="回饋此單字記憶法或圖片" title="回饋記憶法／圖片">📝</button>
+                <button type="button" class="fs-ctrl-btn ${flagged ? 'flagged' : ''}" data-modal-action="fs-flag" title="點擊切換：非常不熟 🔴 ➔ 很不熟 🟠 ➔ 已會移出" aria-label="切換弱點分級">${weakLv === 2 ? '🔴' : weakLv === 1 ? '🟠' : '🚩'}</button>
+              `
+                : ''
+            }
+          </div>
         </div>
       </div>
     `;
