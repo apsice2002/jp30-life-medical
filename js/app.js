@@ -69,6 +69,8 @@ import { createBattleController } from './battleController.js';
 import { createPrintController } from './printController.js';
 import { createHabitController } from './habitController.js';
 import { createClinicPetController } from './clinicPetController.js';
+import { getMnemonicImageUrl } from './mnemonicMedia.js';
+import { createMnemonicFeedbackController } from './mnemonicFeedbackController.js';
 import {
   analyzeMorae,
   classifyVocab,
@@ -645,6 +647,26 @@ if (typeof setInterval !== 'undefined') {
 }
 
 const {
+  hasMnemonicFeedback,
+  getMnemonicFeedbackCount,
+  openMnemonicImageZoomModal,
+  openMnemonicFeedbackModal,
+  openMnemonicFeedbackHubModal,
+  handleMnemonicModalAction,
+} = createMnemonicFeedbackController({
+  appState,
+  elModalRoot,
+  escapeHtml,
+  showToast,
+  persistUser,
+  findVocabById: (id) => findVocabById(id),
+  handleSpeakSingle: (...args) => handleSpeakSingle(...args),
+  closeModal: () => closeModal(),
+  renderCurrentTab: () => renderCurrentTab(),
+  loadAllAvailableDays: () => loadAllAvailableDays(),
+});
+
+const {
   getCurrentZone,
   getZonePlacements,
   inspectNearestFurniture,
@@ -835,6 +857,27 @@ function renderWeakTierBadgeHtml(vocabId) {
   return `<button type="button" class="weak-tier-badge tier-${lv}" data-action="switch-weak-tier" data-id="${escapeHtml(vocabId)}" title="點擊切換：非常不熟 ⇄ 很不熟">${label}</button>`;
 }
 
+function renderVocabMemoryBlockHtml(v) {
+  if (!v?.memoryTip) return '';
+  const imgUrl = getMnemonicImageUrl(v.id);
+  const hasFb = hasMnemonicFeedback(v.id);
+  return `
+    <div class="vocab-memory ${imgUrl ? 'has-img' : ''}">
+      ${
+        imgUrl
+          ? `<button type="button" class="vocab-memory-thumb-btn" data-action="open-mnemonic-zoom" data-id="${escapeHtml(v.id)}" aria-label="放大檢視 ${escapeHtml(v.kana)} 記憶圖"><img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(v.kana)}" loading="lazy" decoding="async" /></button>`
+          : ''
+      }
+      <div class="vocab-memory-body">
+        <div class="vocab-memory-text"><span class="vocab-memory-tag">🧠 記憶法</span>${escapeHtml(v.memoryTip)}</div>
+        <button type="button" class="vocab-memory-fb-btn ${hasFb ? 'has-fb' : ''}" data-action="open-mnemonic-feedback" data-id="${escapeHtml(v.id)}" aria-label="回饋 ${escapeHtml(v.kana)} 的記憶法或圖片">
+          ${hasFb ? '📝 已回饋' : '📝 回饋'}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', showWeakDots = false } = {}) {
   const showKanji = appState.user.settings.showKanji;
   const weakLv = getWeakLevel(v.id);
@@ -870,7 +913,7 @@ function renderVocabItemHtml(v, { showDayTag = false, viewMode = 'compact', show
           </div>
           <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
           <div class="vocab-note">${escapeHtml(v.note)}</div>
-          ${v.memoryTip ? `<div class="vocab-memory"><span class="vocab-memory-tag">🧠 記憶法</span>${escapeHtml(v.memoryTip)}</div>` : ''}
+          ${renderVocabMemoryBlockHtml(v)}
           ${!expanded ? '<div class="vocab-expand-hint">點擊展開口語例句 ▾</div>' : ''}
         </div>
         <div class="vocab-actions-right">
@@ -1549,6 +1592,11 @@ async function renderVocabTab() {
           ${viewMode === 'compact' ? '📋 精簡清單' : '🃏 完整卡片'}
         </button>
       </div>
+      <div class="toolbar-row">
+        <button type="button" class="vocab-fb-hub-btn" data-action="open-mnemonic-feedback-hub">
+          📝 記憶法／圖片回饋箱（${getMnemonicFeedbackCount()} 筆）
+        </button>
+      </div>
     </div>
 
     <div id="vocab-results-container">
@@ -1906,6 +1954,9 @@ function renderSettingsTab() {
           <button type="button" class="btn btn-primary" data-action="export-json">⬇️ 匯出備份 JSON</button>
           <button type="button" class="btn btn-secondary" data-action="import-json">⬆️ 匯入備份 JSON</button>
         </div>
+        <button type="button" class="vocab-fb-hub-btn" style="margin-top:10px;" data-action="open-mnemonic-feedback-hub">
+          📝 記憶法／圖片回饋箱（${getMnemonicFeedbackCount()} 筆・可一鍵複製貼回修改）
+        </button>
       </div>
     </section>
 
@@ -1950,7 +2001,7 @@ function renderSentenceCardHtml(v, idx, { showDayTag = false, showKanji = false 
             ${kanjiHtml}
           </div>
           <div class="vocab-meaning">${escapeHtml(v.meaning)}</div>
-          ${v.memoryTip ? `<div class="vocab-memory"><span class="vocab-memory-tag">🧠 記憶法</span>${escapeHtml(v.memoryTip)}</div>` : ''}
+          ${renderVocabMemoryBlockHtml(v)}
         </div>
         <div class="vocab-actions-right">
           <button type="button" class="icon-btn extend-btn" data-action="open-vocab-extend" data-id="${escapeHtml(v.id)}" aria-label="延伸學習 ${escapeHtml(v.kana)}" title="延伸學習（變化句・音拍・關聯詞）">✨</button>
@@ -2148,13 +2199,14 @@ function closeModal() {
   appState.quiz = null;
   appState.chestReward = null;
   appState.printModal = null;
+  appState.mnemonicFeedbackDraft = null;
   elModalRoot.classList.add('hidden');
   elModalRoot.innerHTML = '';
   if (appState.townFullscreen) {
     renderTownFullscreen();
   } else if (prevModal === 'creator' || prevModal === 'bag' || prevModal === 'shop') {
     refreshActiveTownView();
-  } else if (prevModal === 'triage' || prevModal === 'print') {
+  } else if (prevModal === 'triage' || prevModal === 'print' || prevModal === 'mnemonic-feedback' || prevModal === 'mnemonic-feedback-hub') {
     renderCurrentTab();
   }
 }
@@ -2316,7 +2368,19 @@ function renderTriageModal() {
               ? `
             <div class="triage-meaning">${escapeHtml(v.meaning)}</div>
             ${v.note ? `<div class="triage-note">💡 ${escapeHtml(v.note)}</div>` : ''}
-            ${v.memoryTip ? `<div class="triage-memory">🧠 <strong>記憶法：</strong>${escapeHtml(v.memoryTip)}</div>` : ''}
+            ${
+              v.memoryTip
+                ? (() => {
+                    const mnImg = getMnemonicImageUrl(v.id);
+                    const hasFb = hasMnemonicFeedback(v.id);
+                    return `<div class="triage-memory">${
+                      mnImg
+                        ? `<button type="button" class="triage-memory-img-btn" data-modal-action="mn-open-zoom" data-id="${escapeHtml(v.id)}" aria-label="放大記憶圖"><img src="${escapeHtml(mnImg)}" alt="${escapeHtml(v.kana)}" loading="lazy" decoding="async" /></button>`
+                        : ''
+                    }<div class="triage-memory-text">🧠 <strong>記憶法：</strong>${escapeHtml(v.memoryTip)}</div><button type="button" class="triage-fb-btn ${hasFb ? 'has-fb' : ''}" data-modal-action="mn-open-feedback" data-id="${escapeHtml(v.id)}">${hasFb ? '📝 已回饋（編輯）' : '📝 回饋此字'}</button></div>`;
+                  })()
+                : ''
+            }
           `
               : `<button type="button" class="btn btn-secondary" style="margin-top:12px;padding:6px 14px;font-size:12.5px;" data-modal-action="triage-peek">👁 點一下看中文意思</button>`
           }
@@ -2490,7 +2554,19 @@ function renderVocabExtendModal() {
             </div>
           </div>
           ${v.note ? `<div class="vocab-note" style="margin-top:8px;">💡 ${escapeHtml(v.note)}</div>` : ''}
-          ${v.memoryTip ? `<div class="ve-memory-box"><strong>🧠 記憶法：</strong>${escapeHtml(v.memoryTip)}</div>` : ''}
+          ${
+            v.memoryTip
+              ? (() => {
+                  const mnImg = getMnemonicImageUrl(v.id);
+                  const hasFb = hasMnemonicFeedback(v.id);
+                  return `<div class="ve-memory-box"><div class="ve-memory-row">${
+                    mnImg
+                      ? `<button type="button" class="ve-memory-thumb-btn" data-modal-action="mn-open-zoom" data-id="${escapeHtml(v.id)}" aria-label="放大記憶圖"><img src="${escapeHtml(mnImg)}" alt="${escapeHtml(v.kana)}" class="ve-memory-thumb" /></button>`
+                      : ''
+                  }<div class="ve-memory-text"><strong>🧠 記憶法：</strong>${escapeHtml(v.memoryTip)}</div></div><button type="button" class="ve-fb-btn ${hasFb ? 'has-fb' : ''}" data-modal-action="mn-open-feedback" data-id="${escapeHtml(v.id)}">${hasFb ? '📝 已回饋（點此編輯）' : '📝 回饋記憶法／圖片'}</button></div>`;
+                })()
+              : ''
+          }
           <div class="ve-hero-audio-row">
             <button type="button" class="btn btn-primary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="1">🔊 正常朗讀</button>
             <button type="button" class="btn btn-secondary" style="flex:1;padding:7px 10px;font-size:12.5px;" data-modal-action="ve-speak" data-text="${escapeHtml(v.kana)}" data-rate="0.6">🐢 0.6x 慢速拆解</button>
@@ -3567,6 +3643,10 @@ elModalRoot.addEventListener('click', async (e) => {
     return;
   }
 
+  if (await handleMnemonicModalAction(act, el)) {
+    return;
+  }
+
   if (act === 'dex-challenge-boss') {
     const bossId = el.dataset.bossId;
     await loadAllAvailableDays();
@@ -3728,6 +3808,21 @@ elMain.addEventListener('click', async (e) => {
 
   if (action === 'open-clinic-log') {
     openClinicLogModal();
+    return;
+  }
+
+  if (action === 'open-mnemonic-zoom') {
+    openMnemonicImageZoomModal(actionEl.dataset.id);
+    return;
+  }
+
+  if (action === 'open-mnemonic-feedback') {
+    openMnemonicFeedbackModal(actionEl.dataset.id);
+    return;
+  }
+
+  if (action === 'open-mnemonic-feedback-hub') {
+    await openMnemonicFeedbackHubModal();
     return;
   }
 

@@ -16,6 +16,7 @@ import {
   spawnConfetti,
 } from './sfx.js';
 import { pickBattleMonster, renderMonsterSVG } from './battle.js';
+import { getMnemonicImageUrl } from './mnemonicMedia.js';
 
 export function createBattleController(ctx) {
   const {
@@ -586,7 +587,14 @@ export function createBattleController(ctx) {
       } else if (current.vocab) {
         const v = current.vocab;
         const kanjiPart = v.kanji && v.kanji !== v.kana ? `（${escapeHtml(v.kanji)}）` : '';
-        const memLine = v.memoryTip ? `<div class="quiz-memory-tip">🧠 記憶法：${escapeHtml(v.memoryTip)}</div>` : '';
+        const mnImg = getMnemonicImageUrl(v.id);
+        const memLine = v.memoryTip
+          ? `<div class="quiz-memory-tip ${mnImg ? 'quiz-memory-row' : ''}">${
+              mnImg
+                ? `<img src="${escapeHtml(mnImg)}" alt="${escapeHtml(v.kana)}" class="quiz-memory-img" loading="lazy" decoding="async" />`
+                : ''
+            }<div>🧠 記憶法：${escapeHtml(v.memoryTip)}</div></div>`
+          : '';
         if (quiz.lastMasteredWord) {
           feedbackHtml = `
             <div class="quiz-feedback-box ok">

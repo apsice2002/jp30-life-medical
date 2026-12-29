@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp30-cache-v9';
+const CACHE_NAME = 'jp30-cache-v10';
 
 const CORE_ASSETS = [
   './',
@@ -15,6 +15,8 @@ const CORE_ASSETS = [
   './js/petData.js',
   './js/clinicStoryData.js',
   './js/habitController.js',
+  './js/mnemonicMedia.js',
+  './js/mnemonicFeedbackController.js',
   './js/playerController.js',
   './js/townController.js',
   './js/battleController.js',

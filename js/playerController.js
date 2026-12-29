@@ -11,6 +11,7 @@ import {
   resumeSpeechIfPaused,
 } from './speech.js';
 import { classifyVocab } from './vocabExtend.js';
+import { getMnemonicImageUrl } from './mnemonicMedia.js';
 
 export function createPlayerController(ctx) {
   const {
@@ -415,7 +416,18 @@ export function createPlayerController(ctx) {
         <div class="fs-meaning ${!bp.paused && bp.phase === 'zh' ? 'speaking-zh' : ''}">${escapeHtml(meaningText)}</div>
         ${exampleBoxHtml}
         ${!isSentence && item.note ? `<div class="fs-note">${escapeHtml(item.note)}</div>` : ''}
-        ${!isDialogue && item.memoryTip ? `<div class="fs-memory">🧠 ${escapeHtml(item.memoryTip)}</div>` : ''}
+        ${
+          !isDialogue && item.memoryTip
+            ? (() => {
+                const mnImg = getMnemonicImageUrl(item.id);
+                return `<div class="fs-memory-wrap">${
+                  mnImg
+                    ? `<img src="${escapeHtml(mnImg)}" alt="${escapeHtml(item.kana)}" class="fs-memory-img" loading="lazy" decoding="async" />`
+                    : ''
+                }<div class="fs-memory">🧠 ${escapeHtml(item.memoryTip)}</div></div>`;
+              })()
+            : ''
+        }
       `;
 
     const modeBtnLabel = isSentence ? getSentenceModeLabel(mode) : getBlindModeLabel(mode);

@@ -126,6 +126,7 @@ export function getDefaultState() {
       lastConsultDate: '',
       totalHealed: 0,
     },
+    mnemonicFeedback: {}, // { [vocabId]: { reasons: string[], comment: string, updatedAt: string } }
     settings: {
       themeMode: 'auto', // 'auto' | 'day' | 'night'
       showKanji: false,
@@ -505,6 +506,23 @@ function sanitizeState(raw) {
     totalHealed: clampNum(rawClinic.totalHealed, healedCaseIds.length, 9999, healedCaseIds.length),
   };
 
+  const validFbReasons = new Set(['text', 'image', 'garbled', 'idea']);
+  const rawFb = raw.mnemonicFeedback && typeof raw.mnemonicFeedback === 'object' ? raw.mnemonicFeedback : {};
+  const mnemonicFeedback = {};
+  for (const [id, entry] of Object.entries(rawFb)) {
+    if (typeof id !== 'string' || !id.trim() || !entry || typeof entry !== 'object') continue;
+    const reasons = Array.isArray(entry.reasons)
+      ? [...new Set(entry.reasons.filter((r) => typeof r === 'string' && validFbReasons.has(r)))]
+      : [];
+    const comment = typeof entry.comment === 'string' ? entry.comment.trim().slice(0, 300) : '';
+    if (reasons.length === 0 && !comment) continue;
+    mnemonicFeedback[id.trim()] = {
+      reasons,
+      comment,
+      updatedAt: typeof entry.updatedAt === 'string' && entry.updatedAt ? entry.updatedAt : new Date().toISOString(),
+    };
+  }
+
   const themeMode = ['auto', 'day', 'night'].includes(rawSettings.themeMode) ? rawSettings.themeMode : 'auto';
 
   return {
@@ -527,6 +545,7 @@ function sanitizeState(raw) {
     habit,
     pet,
     clinic,
+    mnemonicFeedback,
     settings: {
       themeMode,
       showKanji: Boolean(rawSettings.showKanji),
