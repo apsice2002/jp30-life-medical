@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp30-cache-v12';
+const CACHE_NAME = 'jp30-cache-v13';
 
 const CORE_ASSETS = [
   './',
