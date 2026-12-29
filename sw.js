@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jp30-cache-v14';
+const CACHE_NAME = 'jp30-cache-v15';
 
 const CORE_ASSETS = [
   './',
@@ -80,8 +80,10 @@ async function staleWhileRevalidate(request) {
 
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { signal: controller.signal });
     if (response && response.ok && response.status === 200) {
       cache.put(request, response.clone());
     }
@@ -94,6 +96,8 @@ async function networkFirst(request) {
       if (shell) return shell;
     }
     return new Response('Offline', { status: 503, statusText: 'Offline' });
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -105,6 +109,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   const path = url.pathname;
+  // 略過無結尾斜線的導覽轉址路徑（交由瀏覽器原生處理 GitHub Pages 301）
+  if (request.mode === 'navigate' && !path.endsWith('/') && !path.endsWith('.html')) return;
+
   if (path.includes('/data/') || path.includes('/assets/')) {
     event.respondWith(staleWhileRevalidate(request));
   } else {
