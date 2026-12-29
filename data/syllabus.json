@@ -177,7 +177,7 @@
       "lifeTopic": "動詞「可能形」與自然感官（見える・聞こえる）、打算（〜つもりです）",
       "medicalTopic": "日常生活功能（ADL）評估：行走、吞嚥、如廁、視聽力與檢查前準備（禁食・留尿）",
       "file": "day16.json",
-      "available": false
+      "available": true
     },
     {
       "day": 17,
@@ -187,7 +187,7 @@
       "lifeTopic": "自他動詞狀態（〜ている）、事前準備（〜ておきます）與遺憾完了（〜てしまいました）",
       "medicalTopic": "症狀變化（腫起來・惡化・消退）＋擬態詞①疼痛類（ズキズキ・チクチク・キリキリ）",
       "file": "day17.json",
-      "available": false
+      "available": true
     },
     {
       "day": 18,
@@ -197,7 +197,7 @@
       "lifeTopic": "條件句實戰（〜たら・〜と・〜なら）與時間更改陷阱聽力",
       "medicalTopic": "紅旗警訊衛教（「如果發高燒／呼吸困難請立刻回診」）",
       "file": "day18.json",
-      "available": false
+      "available": true
     },
     {
       "day": 19,
@@ -207,7 +207,7 @@
       "lifeTopic": "並列複數理由（〜し、〜し）與程度副詞（あまり・ぜんぜん・なかなか）",
       "medicalTopic": "腸胃與胸口不適進階描述＋擬態詞②（ムカムカ・ゴロゴロ・スッキリ）",
       "file": "day19.json",
-      "available": false
+      "available": true
     },
     {
       "day": 20,
@@ -217,7 +217,7 @@
       "lifeTopic": "嘗試（〜てみます）與禮貌請託（〜ていただけませんか）",
       "medicalTopic": "換藥試用、家屬照護協助與跨專業團隊（護理師・藥師・社工）轉介",
       "file": "day20.json",
-      "available": false
+      "available": true
     },
     {
       "day": 21,
