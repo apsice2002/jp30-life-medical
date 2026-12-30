@@ -2333,8 +2333,10 @@ function renderTriageModal() {
         ? '<span class="weak-tier-badge tier-1" style="pointer-events:none;">目前：🟠 很不熟</span>'
         : '';
 
+  const mnImg = getMnemonicImageUrl(v.id);
+
   elModalRoot.innerHTML = `
-    <div class="modal-sheet">
+    <div class="modal-sheet modal-triage">
       <div class="modal-header">
         <h2 class="modal-title">⚡ ${escapeHtml(tm.title)}（${tm.index + 1} / ${total}）</h2>
         <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="關閉">✕</button>
@@ -2360,7 +2362,11 @@ function renderTriageModal() {
             ${v.day ? `<span class="day-mini-tag">Day ${v.day}</span>` : ''}
             ${curLvBadge}
           </div>
-          <div style="font-size:32px;line-height:1.1;margin-bottom:4px;">${icon}</div>
+          ${
+            meaningVisible && mnImg
+              ? `<button type="button" class="triage-hero-img-btn" data-modal-action="mn-open-zoom" data-id="${escapeHtml(v.id)}" aria-label="放大記憶圖"><img src="${escapeHtml(mnImg)}" alt="${escapeHtml(v.kana)}" loading="eager" decoding="async" /><span class="triage-hero-zoom-pill" aria-hidden="true">🔍 點圖放大</span></button>`
+              : `<div style="font-size:32px;line-height:1.1;margin-bottom:4px;">${icon}</div>`
+          }
           <div class="triage-kana">${escapeHtml(v.kana)}</div>
           ${showKanji && v.kanji && v.kanji !== v.kana ? `<div class="triage-kanji">${escapeHtml(v.kanji)}</div>` : ''}
           ${
@@ -2371,13 +2377,8 @@ function renderTriageModal() {
             ${
               v.memoryTip
                 ? (() => {
-                    const mnImg = getMnemonicImageUrl(v.id);
                     const hasFb = hasMnemonicFeedback(v.id);
-                    return `<div class="triage-memory">${
-                      mnImg
-                        ? `<button type="button" class="triage-memory-img-btn" data-modal-action="mn-open-zoom" data-id="${escapeHtml(v.id)}" aria-label="放大記憶圖"><img src="${escapeHtml(mnImg)}" alt="${escapeHtml(v.kana)}" loading="lazy" decoding="async" /></button>`
-                        : ''
-                    }<div class="triage-memory-text">🧠 <strong>記憶法：</strong>${escapeHtml(v.memoryTip)}</div><button type="button" class="triage-fb-btn ${hasFb ? 'has-fb' : ''}" data-modal-action="mn-open-feedback" data-id="${escapeHtml(v.id)}">${hasFb ? '📝 已回饋（編輯）' : '📝 回饋此字'}</button></div>`;
+                    return `<div class="triage-memory"><div class="triage-memory-text">🧠 <strong>記憶法：</strong>${escapeHtml(v.memoryTip)}</div><button type="button" class="triage-fb-btn ${hasFb ? 'has-fb' : ''}" data-modal-action="mn-open-feedback" data-id="${escapeHtml(v.id)}">${hasFb ? '📝 已回饋（編輯）' : '📝 回饋此字'}</button></div>`;
                   })()
                 : ''
             }

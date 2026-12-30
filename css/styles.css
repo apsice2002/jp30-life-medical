@@ -5613,6 +5613,14 @@ a {
   flex-wrap: wrap;
 }
 
+.modal-sheet.modal-triage {
+  max-height: 94dvh;
+}
+
+.modal-sheet.modal-triage .modal-body {
+  padding: 10px 14px 14px;
+}
+
 .triage-card-stage {
   position: relative;
   background: linear-gradient(180deg, #FFFFFF 0%, #FFFDF8 100%);
@@ -5627,6 +5635,47 @@ a {
   justify-content: center;
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
   margin-bottom: 12px;
+}
+
+.modal-sheet.modal-triage .triage-card-stage {
+  padding: 12px 12px 14px;
+  margin-bottom: 10px;
+}
+
+.triage-hero-img-btn {
+  position: relative;
+  width: min(100%, 304px);
+  aspect-ratio: 1 / 1;
+  max-height: 38dvh;
+  padding: 0;
+  margin: 2px auto 8px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid #FCD34D;
+  background: #FAF6EE;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+  display: block;
+}
+
+.triage-hero-img-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.triage-hero-zoom-pill {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(4px);
 }
 
 .triage-kana {
@@ -7646,6 +7695,12 @@ a {
     background: #33291A;
     border-color: rgba(251, 191, 36, 0.32);
     color: #FDE68A;
+  }
+
+  html[data-theme="night"] .triage-hero-img-btn {
+    border-color: #B45309;
+    background: #1F1B16;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   }
 
   html[data-theme="night"] .vocab-memory-tag {
