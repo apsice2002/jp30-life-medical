@@ -277,7 +277,7 @@
       "lifeTopic": "樣態（〜そう）、過度（〜すぎる）、難易（〜やすい・にくい）與決定（〜ことにする）",
       "medicalTopic": "頭暈心悸疲勞擬態詞③（フラフラ・ドキドキ・ぼーっと）與血壓血糖慢性病長期控制",
       "file": "day26.json",
-      "available": false
+      "available": true
     },
     {
       "day": 27,
@@ -287,7 +287,7 @@
       "lifeTopic": "剛完成（〜たばかり）・傳聞（普通形＋そうです）與高頻尊敬語／謙讓語核心 10 組",
       "medicalTopic": "術後出院追蹤與醫護對病患家屬的禮貌敬語（お掛けください・お大事に・いかがでしょうか）",
       "file": "day27.json",
-      "available": false
+      "available": true
     },
     {
       "day": 28,
@@ -297,7 +297,7 @@
       "lifeTopic": "真實口語縮約全套（〜てる・〜ちゃう・〜とく・〜なきゃ・〜じゃない・助詞省略）",
       "medicalTopic": "高齡長輩慢速閒聊、身體抱怨旁聽與家屬居家照護壓力溝通",
       "file": "day28.json",
-      "available": false
+      "available": true
     },
     {
       "day": 29,
@@ -307,7 +307,7 @@
       "lifeTopic": "電話預約改期、突發狀況應對與職場確認回報（確認・連絡・相談）",
       "medicalTopic": "醫療團隊交班個案討論＋完整門診／居家訪視實況旁聽（上：開場、問診與檢查）",
       "file": "day29.json",
-      "available": false
+      "available": true
     },
     {
       "day": 30,
@@ -317,7 +317,7 @@
       "lifeTopic": "30 天高頻口說流暢度與跨情境綜合演練（N5 滿分＋N4 實戰結業挑戰）",
       "medicalTopic": "完整門診／居家訪視實況旁聽（下：病情解釋、開藥說明與下次預約）",
       "file": "day30.json",
-      "available": false
+      "available": true
     }
   ]
 }
